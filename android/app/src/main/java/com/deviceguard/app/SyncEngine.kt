@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -46,7 +47,9 @@ class SyncEngine(private val ctx: Context) {
         if (!store.enrolled) return@synchronized "not_enrolled"
         if (store.revoked) return@synchronized "device_revoked"
         try {
-            if (locationDue(forceLocation)) runCatching { captureLocation() }
+            val fresh = latest?.takeIf { live() && System.currentTimeMillis() - it.time < 30_000 }
+            if (fresh != null) record(fresh)
+            else if (locationDue(forceLocation) || live() && System.currentTimeMillis() - store.lastLocation > 60_000) runCatching { captureLocation() }
             // A second pass reports command results and a changed policy straight away.
             var again = exchange()
             var passes = 0
@@ -86,6 +89,7 @@ class SyncEngine(private val ctx: Context) {
         store.deviceName = r.text("device_name")
         store.assignedTo = r.text("assigned_to")
         store.signedIn = r.text("signed_in")
+        LostMode(ctx).refresh()
         policy.apply()
 
         var acted = false
@@ -133,8 +137,12 @@ class SyncEngine(private val ctx: Context) {
     private fun requireOwner() { if (!policy.isOwner) error("DeviceGuard is not Device Owner on this tablet") }
 
     // ---- Location ----
+    /** Live tracking: on demand, in lost mode, or while outside the area. Work hours still apply unless the tablet is lost. */
+    fun live(): Boolean = (store.settings.optBoolean("live") || store.outside) && allowedNow()
+
     private fun allowedNow(): Boolean {
         val s = store.settings
+        if (store.consent && !s.isNull("lost")) return true
         if (!store.consent || !s.optBoolean("location_enabled", false)) return false
         if (!s.optBoolean("work_hours_only", true)) return true
         val now = ZonedDateTime.now(runCatching { ZoneId.of(s.optString("timezone")) }.getOrDefault(ZoneId.of("Asia/Kolkata")))
@@ -157,6 +165,15 @@ class SyncEngine(private val ctx: Context) {
         val cancel = CancellationTokenSource()
         val task = LocationServices.getFusedLocationProviderClient(ctx).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancel.token)
         val l = try { Tasks.await(task, 40, TimeUnit.SECONDS) } catch (e: Exception) { cancel.cancel(); null } ?: return
+        record(l)
+    }
+
+    private fun record(l: Location) {
+        LostMode(ctx).checkArea(l)
+        // Live mode delivers a fix every few seconds: keep the ones that show movement, plus one a minute
+        val last = lastQueued
+        if (last != null && live() && l.time - last.time < 60_000 && l.distanceTo(last) < 10) return
+        lastQueued = l
         store.lastLocation = System.currentTimeMillis()
         queue.addLocation(
             JSONObject().put("lat", l.latitude).put("lng", l.longitude).put("accuracy", l.accuracy.toDouble())
@@ -193,7 +210,7 @@ class SyncEngine(private val ctx: Context) {
     }
 
     // ---- Find and notify ----
-    private fun ring(ms: Long = 30_000) {
+    fun ring(ms: Long = 30_000) {
         val audio = ctx.getSystemService(AudioManager::class.java)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
         val player = MediaPlayer().apply {
@@ -220,6 +237,8 @@ class SyncEngine(private val ctx: Context) {
 
     companion object {
         private val LOCK = Any()
+        @Volatile var latest: Location? = null
+        @Volatile private var lastQueued: Location? = null
 
         fun has(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
@@ -229,6 +248,7 @@ class SyncEngine(private val ctx: Context) {
             synchronized(LOCK) {
                 val s = Store(ctx)
                 Queue.get(ctx).wipe()
+                s.outside = false; s.lostDismissed = null
                 s.secret = r.getString("secret"); s.deviceId = r.getString("device_id")
                 s.consent = true; s.revoked = false; s.lastError = null; s.lastApps = 0; s.lastSync = System.currentTimeMillis()
             }

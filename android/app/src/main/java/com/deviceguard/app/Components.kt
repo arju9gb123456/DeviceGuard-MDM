@@ -17,12 +17,19 @@ import android.content.pm.ServiceInfo
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.annotation.SuppressLint
+import android.os.Looper
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -63,6 +70,7 @@ class BootReceiver : BroadcastReceiver() {
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED) Queue.get(context).addEvent("boot")
                 else Queue.get(context).addEvent("app_updated", BuildConfig.VERSION_NAME)
             }
+            LostMode(context).refresh()
             Agent.start(context)
         }
     }
@@ -119,7 +127,7 @@ class AgentService : Service() {
                 Intent.ACTION_POWER_DISCONNECTED -> queue.addEvent("charge_off")
                 Intent.ACTION_SHUTDOWN -> queue.addEvent("shutdown")
                 LocationManager.MODE_CHANGED_ACTION -> queue.addEvent(if (getSystemService(LocationManager::class.java).isLocationEnabled) "gps_on" else "gps_off")
-                Intent.ACTION_USER_PRESENT -> MessageActivity.showIfUnread(context)
+                Intent.ACTION_USER_PRESENT -> { MessageActivity.showIfUnread(context); LostMode(context).refresh() }
             }
             if (intent.action != Intent.ACTION_PACKAGE_ADDED) wake.trySend(Unit)
         }
@@ -153,12 +161,31 @@ class AgentService : Service() {
         return START_STICKY
     }
 
+    private var following = false
+    private val fixes = object : LocationCallback() {
+        override fun onLocationResult(r: LocationResult) { r.lastLocation?.let { SyncEngine.latest = it } }
+    }
+    private val awake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "deviceguard:live").apply { setReferenceCounted(false) } }
+
+    /** Keeps GPS warm and the processor awake, only while live tracking is on. */
+    @SuppressLint("MissingPermission")
+    private fun follow(on: Boolean) {
+        if (on) awake.acquire(120_000L) // renewed on every pass
+        if (on == following) return
+        val gps = LocationServices.getFusedLocationProviderClient(this)
+        following = on && SyncEngine.has(this, Manifest.permission.ACCESS_FINE_LOCATION)
+        if (following) gps.requestLocationUpdates(LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L).setMinUpdateIntervalMillis(5_000L).build(), fixes, Looper.getMainLooper())
+        else { gps.removeLocationUpdates(fixes); SyncEngine.latest = null; if (awake.isHeld) awake.release() }
+    }
+
     private suspend fun loop() {
         val power = getSystemService(PowerManager::class.java)
         while (true) {
             if (SyncEngine(this).run() == "device_revoked") { Agent.stop(this); return }
-            // In use: look for changes every 20 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
-            withTimeoutOrNull(if (power.isInteractive) 20_000L else 300_000L) { wake.receive() }
+            val live = SyncEngine(this).live()
+            follow(live)
+            // Live: every 10 seconds. In use: look for changes every 20 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
+            withTimeoutOrNull(if (live) 10_000L else if (power.isInteractive) 20_000L else 300_000L) { wake.receive() }
         }
     }
 
@@ -171,5 +198,5 @@ class AgentService : Service() {
             .setOngoing(true).setContentIntent(open).build()
     }
 
-    override fun onDestroy() { runCatching { unregisterReceiver(events) }; runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { follow(false) }; runCatching { unregisterReceiver(events) }; runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }; scope.cancel(); super.onDestroy() }
 }

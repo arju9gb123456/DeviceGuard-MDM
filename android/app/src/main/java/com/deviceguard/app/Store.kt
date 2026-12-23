@@ -37,6 +37,12 @@ class Store(ctx: Context) {
     var unread: JSONArray
         get() = JSONArray(p.getString("unread", null) ?: "[]")
         set(v) = p.edit().putString("unread", v.toString()).apply()
+    /** The tablet locked itself because it left its area; works without internet. */
+    var outside: Boolean
+        get() = p.getBoolean("outside", false)
+        set(v) = p.edit().putBoolean("outside", v).apply()
+    /** Lost mode that was ended on the tablet with the recovery PIN ("exit" or the time it was switched on). */
+    var lostDismissed: String? by Str("lost_dismissed")
     var consent: Boolean
         get() = p.getBoolean("consent", false)
         set(v) = p.edit().putBoolean("consent", v).apply()

@@ -161,6 +161,9 @@ class PolicyManager(private val ctx: Context) {
         )) dpm.setPermissionGrantState(admin, ctx.packageName, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
     }
 
+    /** Lost mode may pin its own screen: no home, no recent apps, no notifications. */
+    fun allowPinning() { if (isOwner) { dpm.setLockTaskPackages(admin, arrayOf(ctx.packageName)); dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE) } }
+
     fun lock() = dpm.lockNow()
     fun reboot() = dpm.reboot(admin)
 
@@ -185,6 +188,7 @@ class PolicyManager(private val ctx: Context) {
         step("uninstall") { dpm.setUninstallBlocked(admin, ctx.packageName, false) }
         if (failed.isNotEmpty()) error("Could not clear: ${failed.joinToString()}")
         store.pausedPolicy = store.policy?.let(::tagOf)
+        LostMode(ctx).dismiss()
         store.policyState = "released"
         store.policyErrors = emptyList()
     }

@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -40,6 +41,10 @@
         <!-- Message from the admin, shown over whatever is open -->
         <activity android:name=".MessageActivity" android:exported="false" android:launchMode="singleInstance"
             android:taskAffinity="" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" />
+
+        <!-- Lost mode: covers and locks the tablet until it is found -->
+        <activity android:name=".LostActivity" android:exported="false" android:launchMode="singleInstance"
+            android:taskAffinity="com.deviceguard.app.lost" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" />
 
         <!-- Only used when a NEW tablet is enrolled by QR during first setup -->
         <activity android:name=".ProvisioningActivity" android:exported="true"

@@ -37,7 +37,7 @@ class DeviceOwnerTest {
         Thread.sleep(6000)
         val top = shell("dumpsys activity activities").lines().filter { "ResumedActivity" in it }.map { it.trim() }.distinct()
         android.util.Log.i("DGTest", "On screen: $top")
-        return top.any { "$pkg/" in it }
+        return top.any { (if ("/" in pkg) pkg else "$pkg/") in it }
     }
 
     private fun open(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg)!!.component!!.flattenToString().let { shell("am start -n $it") }
@@ -120,6 +120,46 @@ class DeviceOwnerTest {
         assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CONFIG_WIFI))
         assertTrue(um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
         store.lastSync = System.currentTimeMillis()
+
+        // Lost mode covers the tablet; Home and other apps cannot get past it
+        val deviceId = store.deviceId
+        store.deviceId = "test"
+        store.recovery = JSONObject().put("salt", "cdb0288643a1454ba390b2d68aa59a99").put("hash", "b638e6546f5e789ce91ea1ade63780721965d599a571cfc89d76bdfe4808c965")
+        val lost = JSONObject().put("since", "s1").put("message", "Call us").put("phone", "6260000000")
+        store.settings = JSONObject().put("lost", lost)
+        val mode = LostMode(ctx)
+        mode.refresh()
+        assertTrue("lost screen", onScreen("${ctx.packageName}/.LostActivity"))
+        shell("input keyevent HOME")
+        assertTrue("home must not leave it", onScreen("${ctx.packageName}/.LostActivity"))
+        shell("am start -n com.android.settings/.Settings")
+        assertTrue("other apps must not open over it", onScreen("${ctx.packageName}/.LostActivity"))
+        assertEquals("6260000000", mode.phone())
+        store.settings = JSONObject().put("lost", JSONObject.NULL)
+        assertFalse("ends when the admin switches it off", onScreen("${ctx.packageName}/.LostActivity"))
+
+        // Leaving the area without internet: two clear fixes lock the tablet, coming back unlocks it
+        fun fix(lat: Double, acc: Float) = android.location.Location("test").apply { latitude = lat; longitude = 77.41; accuracy = acc; time = System.currentTimeMillis() }
+        val zone = JSONObject().put("name", "Office").put("lat", 23.25).put("lng", 77.41).put("radius", 300).put("lock", true)
+        store.settings = JSONObject().put("zone", zone).put("contact_phone", "6260000000")
+        mode.checkArea(fix(23.2535, 200f)); mode.checkArea(fix(23.2535, 200f))
+        assertFalse("a weak signal is not an exit", store.outside)
+        mode.checkArea(fix(23.27, 20f))
+        assertFalse(store.outside)
+        mode.checkArea(fix(23.27, 20f))
+        assertTrue(store.outside)
+        assertTrue("locked after leaving", onScreen("${ctx.packageName}/.LostActivity"))
+        mode.checkArea(fix(23.2501, 20f))
+        assertFalse(mode.active)
+        assertFalse("unlocked after coming back", onScreen("${ctx.packageName}/.LostActivity"))
+        repeat(2) { mode.checkArea(fix(23.27, 20f)) }
+        assertTrue(mode.active)
+        mode.dismiss() // what the recovery PIN does
+        assertFalse(mode.active)
+        assertFalse(onScreen("${ctx.packageName}/.LostActivity"))
+        mode.checkArea(fix(23.25, 20f))
+        store.settings = JSONObject()
+        store.deviceId = deviceId
 
         // Allowlist: only the chosen app and the protected ones stay open
         store.policy = policy(2, "allowlist", listOf(victim), false)

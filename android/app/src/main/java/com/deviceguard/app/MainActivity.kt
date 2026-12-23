@@ -88,7 +88,7 @@ private fun Enroll(store: Store, done: () -> Unit) {
     var error by remember { mutableStateOf(if (store.revoked) Api.explain("device_revoked") else "") }
     Text("Set up this tablet", style = MaterialTheme.typography.headlineMedium)
     Section("What your company can see") {
-        Text("This is a company-owned tablet. DeviceGuard sends its location (by default only in work hours), battery, network, storage, installed app names, policy status and an activity log (restarts, charging, network, app installs) to your company's admin.")
+        Text("This is a company-owned tablet. DeviceGuard sends its location (by default only in work hours, but at any time while it is reported lost), battery, network, storage, installed app names, policy status and an activity log (restarts, charging, network, app installs) to your company's admin.")
         Text("It does not read your messages, calls, photos, passwords or browsing.")
         Text("The admin can block chosen apps and settings, lock the screen, ring the tablet and send messages.")
         Row(verticalAlignment = Alignment.CenterVertically) {

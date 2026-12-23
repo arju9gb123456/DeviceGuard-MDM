@@ -121,5 +121,17 @@ do $$ declare c jsonb; id text; begin c:=pg_temp.s('{}'); id:=c->'commands'->0->
  assert (select result from device_commands dc where dc.id=(c->'commands'->0->>'id')::uuid)='Read'; end $$;
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000002';
 select pg_temp.fails($$select get_push()$$,'not_allowed'); select pg_temp.fails($$select * from push_config$$,'permission denied'); select pg_temp.fails($$insert into zones(name,lat,lng,radius_m) values('x',1,1,100)$$,'row-level security');
+select pg_temp.fails($$select set_lost((select id from devices where name='Tab 2'),true,'x','6260000000')$$,'not_allowed');
+-- live and lost
+set request.uid='00000000-0000-0000-0000-000000000001';
+select pg_temp.fails($$select set_lost((select id from devices where name='Tab 2'),true,'x','call me')$$,'bad_phone');
+reset role; update settings set work_hours_only=true, work_days='{}';
+do $$ declare j jsonb; n int:=(select count(*) from device_locations); begin j:=pg_temp.s('{}',pg_temp.at(23.25,5)); assert (select count(*) from device_locations)=n;
+ assert not (j->'settings'->>'live')::boolean and j->'settings'->'lost'='null'::jsonb and j->'settings'->'zone'->>'name'='Office'; end $$;
+set role authenticated; select set_lost((select id from devices where name='Tab 2'),true,' Call us ','6260000000'); reset role;
+do $$ declare j jsonb; n int:=(select count(*) from device_locations); begin perform pg_sleep(0.01); j:=pg_temp.s('{}',pg_temp.at(23.27,5)); assert (select count(*) from device_locations)=n+1, 'lost overrides work hours';
+ assert j->'settings'->'lost'->>'phone'='6260000000' and j->'settings'->'lost'->>'message'='Call us' and (j->'settings'->>'live')::boolean; assert (select live_now from device_overview where name='Tab 2'); end $$;
+do $$ declare n int:=(select count(*) from net.sent); begin update alerts set created_at=now()-interval '5 minutes' where type='left_area' and resolved_at is null; perform run_maintenance(); assert (select count(*) from net.sent)>=n+1 and exists(select 1 from net.sent where body->>'message' like 'Still outside. Left%'); end $$;
+set role authenticated; select set_lost((select id from devices where name='Tab 2'),false); do $$ begin assert (select lost_since is null and lost_phone is null from device_overview where name='Tab 2'); end $$;
 reset role; select run_maintenance();
 \echo ALL TESTS PASSED
