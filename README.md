@@ -38,7 +38,7 @@ Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
 ## 3. APK banana
 
-**GitHub se:** repo > Settings > Secrets and variables > Actions mein `SUPABASE_URL`, `SUPABASE_KEY` aur `DEBUG_KEYSTORE_B64` daalo (`base64 -w0 debug.jks` ka output; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.
+**GitHub se:** repo > Settings > Secrets and variables > Actions mein `SUPABASE_URL`, `SUPABASE_KEY` aur `DEBUG_KEYSTORE_B64` daalo (Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.jks"))`, Linux: `base64 -w0 debug.jks`; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.
 
 **Android Studio se:** `android/` folder kholo, `local.properties.example` ki do lines `local.properties` mein daalo, `debug.jks` ko `android/keys/` mein rakho, Build > Build APK.
 
@@ -62,7 +62,7 @@ adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
 
 | Error | Matlab |
 |---|---|
-| `already some accounts on the device` | Koi account bacha hai: `adb shell dumpsys account` se dekho |
+| `already some accounts on the device` | `adb shell dumpsys account` chalao. `Accounts: 0` ho to tablet boot ke baad 1-2 min ruk kar command dobara chalao. Warna jo account dikhe use hatao |
 | `already several users on the device` | Secure Folder / Work Profile / extra user bacha hai: `adb shell pm list users` |
 | `INSTALL_FAILED_TEST_ONLY` | `-t` lagana reh gaya |
 
@@ -90,6 +90,10 @@ Tablet kisi aur ko dena ho: pehle **Remove device control**, "Applied" dikhne ke
 `adb install -r -t app-debug.apk`. "Block new app installs" on ho to pehle Clear all rules karo.
 
 Production ke liye apni release key banao (`RELEASE_KEYSTORE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) aur uska backup rakho. Test APK se release APK par jane ke liye Device Owner hatakar app dobara install karni padti hai, isliye 5+ tablets se **pehle** release key par aa jao.
+
+## Automatic test
+
+`android/` mein har push par GitHub ek Android 16 emulator par Device Owner, app block, Wi-Fi failsafe, allowlist, recovery PIN aur Device Owner hatana test karta hai (Actions > Device Owner test).
 
 ## Limits
 
