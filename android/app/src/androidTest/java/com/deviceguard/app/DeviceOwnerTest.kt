@@ -1,0 +1,113 @@
+package com.deviceguard.app
+
+import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.os.UserManager
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Needs DeviceGuard to be Device Owner; .github/workflows/device-test.yml prepares that on an emulator. */
+@RunWith(AndroidJUnit4::class)
+class DeviceOwnerTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+    private val um = ctx.getSystemService(UserManager::class.java)
+    private val admin = ComponentName(ctx, AdminReceiver::class.java)
+    private val settingsApp = "com.android.settings"
+
+    private fun policy(version: Int, mode: String, packages: List<String>, strict: Boolean) = JSONObject()
+        .put("id", "11111111-1111-1111-1111-111111111111").put("version", version).put("app_mode", mode).put("packages", JSONArray(packages))
+        .put("lock_wifi", strict).put("block_installs", strict).put("block_unknown_sources", true).put("block_factory_reset", strict)
+        .put("block_usb_transfer", strict).put("block_date_time", strict).put("force_location", true)
+        .put("password_complexity", "none").put("max_lock_seconds", if (strict) 60 else 0)
+
+    @Test
+    fun applyClearAndRelease() {
+        val store = Store(ctx)
+        val pm = PolicyManager(ctx)
+        assertTrue("must be Device Owner", pm.isOwner)
+
+        store.secret = "s3cret"
+        assertEquals("s3cret", store.secret)
+        store.consent = true
+        store.lastSync = System.currentTimeMillis()
+        val apps = pm.launchable().map { it.first }
+        println("Launchable: $apps")
+        val victim = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.deskclock", "com.android.camera2").first { it in apps }
+
+        // Blocklist, with Settings listed on purpose: it must stay usable
+        store.policy = policy(1, "blocklist", listOf(victim, settingsApp, "not.installed.app"), true)
+        pm.apply()
+        assertEquals("errors: ${store.policyErrors}", "applied", store.policyState)
+        assertTrue(dpm.isPackageSuspended(admin, victim))
+        assertFalse(dpm.isPackageSuspended(admin, settingsApp))
+        assertEquals(listOf(victim), store.suspended)
+        for (r in listOf(UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_USB_FILE_TRANSFER))
+            assertTrue(r, um.hasUserRestriction(r))
+        assertTrue(dpm.isUninstallBlocked(admin, ctx.packageName))
+        assertTrue(SyncEngine.has(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+
+        // No contact with the server for longer than the failsafe: Wi-Fi settings open up, other rules stay
+        store.lastSync = System.currentTimeMillis() - 25 * 3_600_000L
+        pm.apply()
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CONFIG_WIFI))
+        assertTrue(um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
+        store.lastSync = System.currentTimeMillis()
+
+        // Allowlist: only the chosen app and the protected ones stay open
+        store.policy = policy(2, "allowlist", listOf(victim), false)
+        pm.apply()
+        assertEquals("errors: ${store.policyErrors}", "applied", store.policyState)
+        assertFalse(dpm.isPackageSuspended(admin, victim))
+        assertFalse(dpm.isPackageSuspended(admin, settingsApp))
+        assertTrue(store.suspended.isNotEmpty())
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
+
+        // Clear stays cleared until the admin saves a newer policy
+        val blocked = store.suspended
+        pm.clearRestrictions()
+        pm.apply()
+        assertEquals("released", store.policyState)
+        blocked.forEach { assertFalse(it, dpm.isPackageSuspended(admin, it)) }
+        store.policy = policy(3, "blocklist", listOf(victim), true)
+        pm.apply()
+        assertTrue(dpm.isPackageSuspended(admin, victim))
+
+        // Recovery PIN hash produced by set_recovery_pin() in Postgres
+        store.recovery = JSONObject().put("salt", "cdb0288643a1454ba390b2d68aa59a99")
+            .put("hash", "b638e6546f5e789ce91ea1ade63780721965d599a571cfc89d76bdfe4808c965")
+        assertFalse(pm.checkRecoveryPin("wrong-pin"))
+        assertTrue(pm.checkRecoveryPin("rescue-2026"))
+
+        pm.releaseOwner()
+        assertFalse(pm.isOwner)
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CONFIG_WIFI))
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_FACTORY_RESET))
+    }
+
+    @Test
+    fun offlineQueue() {
+        val q = Queue.get(ctx)
+        q.wipe()
+        repeat(3) { q.addLocation(JSONObject().put("lat", it)) }
+        val (last, rows) = q.locations(2)
+        assertEquals(2, rows.length())
+        q.removeLocations(last)
+        assertEquals(1, q.pendingCount())
+        q.addResult("a", true, "ok")
+        assertTrue(q.handled("a"))
+        q.markSent(q.results().first)
+        assertEquals(0, q.results().second.length())
+        q.resend("a")
+        assertEquals(1, q.results().second.length())
+        q.wipe()
+    }
+}
