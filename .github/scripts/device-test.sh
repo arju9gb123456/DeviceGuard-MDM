@@ -13,9 +13,15 @@ timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r
 sleep 20
 adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell dumpsys account | sed -n '1,40p'
+adb shell dumpsys account | sed -n '1,3p'
 adb shell pm list users
-adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
+# Right after boot Android can report "already some accounts" with zero accounts, so retry for a while
+owner=no
+for i in $(seq 12); do
+  if adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver 2>&1 | tee owner.txt | grep -q Success; then owner=yes; echo "Device Owner set on try $i"; break; fi
+  echo "Try $i: $(grep -m1 Exception: owner.txt)"; sleep 15
+done
+[ $owner = yes ]
 adb logcat -c
 adb shell am start -W -n com.deviceguard.app/.MainActivity
 sleep 12
