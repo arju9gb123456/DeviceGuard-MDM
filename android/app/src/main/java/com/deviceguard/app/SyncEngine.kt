@@ -1,0 +1,239 @@
+package com.deviceguard.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import androidx.core.app.NotificationCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import com.google.android.gms.tasks.Tasks
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.concurrent.TimeUnit
+
+/** One sync = collect location if due, send everything waiting, receive policy and commands, act on them. */
+class SyncEngine(private val ctx: Context) {
+    private val store = Store(ctx)
+    private val queue = Queue.get(ctx)
+    private val policy = PolicyManager(ctx)
+
+    /** Returns null on success, otherwise an error code. Call from a background thread. */
+    fun run(forceLocation: Boolean = false): String? = synchronized(LOCK) {
+        if (!store.enrolled) return@synchronized "not_enrolled"
+        if (store.revoked) return@synchronized "device_revoked"
+        try {
+            if (locationDue(forceLocation)) runCatching { captureLocation() }
+            // A second pass reports command results and a changed policy straight away.
+            var again = exchange()
+            var passes = 0
+            while (again && passes++ < 5) again = exchange()
+            store.lastError = null
+            null
+        } catch (e: Exception) {
+            val code = (e as? ApiError)?.code ?: "offline"
+            store.lastError = code
+            if (code == "device_revoked") { store.revoked = true; queue.wipe() }
+            runCatching { policy.apply() } // keeps the Wi-Fi failsafe working with no network
+            code
+        }
+    }
+
+    private fun exchange(): Boolean {
+        val id = store.deviceId ?: throw ApiError("not_enrolled")
+        val secret = store.secret ?: throw ApiError("invalid_credentials")
+        val (lastLoc, locs) = queue.locations()
+        val (resIds, results) = queue.results()
+        val sendApps = System.currentTimeMillis() - store.lastApps > 12 * 3_600_000L
+        val before = Triple(store.policyApplied, store.policyState, store.policyErrors)
+        val args = JSONObject().put("p_device", id).put("p_secret", secret).put("p_status", status())
+            .put("p_locations", locs).put("p_results", results)
+        if (sendApps) args.put("p_apps", JSONArray(policy.launchable().map { JSONObject().put("p", it.first).put("n", it.second) }))
+        val r = JSONObject(Api.rpc("device_sync", args))
+
+        if (locs.length() > 0) queue.removeLocations(lastLoc)
+        queue.markSent(resIds)
+        if (sendApps) store.lastApps = System.currentTimeMillis()
+        store.lastSync = System.currentTimeMillis()
+        store.policy = r.optJSONObject("policy")
+        store.settings = r.getJSONObject("settings")
+        store.recovery = r.optJSONObject("recovery")
+        store.deviceName = r.text("device_name")
+        store.assignedTo = r.text("assigned_to")
+        store.signedIn = r.text("signed_in")
+        policy.apply()
+
+        var acted = false
+        val cmds = r.getJSONArray("commands")
+        for (i in 0 until cmds.length()) {
+            val c = cmds.getJSONObject(i)
+            acted = true
+            if (queue.handled(c.getString("id"))) queue.resend(c.getString("id")) else execute(c)
+        }
+        if (r.optBoolean("rotate")) {
+            store.secret = JSONArray("[${Api.rpc("device_rotate_secret", JSONObject().put("p_device", id).put("p_secret", secret))}]").getString(0)
+        }
+        return acted || queue.pendingCount() > 0 || before != Triple(store.policyApplied, store.policyState, store.policyErrors)
+    }
+
+    private fun execute(c: JSONObject) {
+        val id = c.getString("id")
+        val type = c.getString("type")
+        try {
+            when (type) {
+                "sync" -> { store.lastApps = 0; captureIfAllowed() }
+                "lock" -> { requireOwner(); policy.lock() }
+                "ring" -> ring()
+                "message" -> message(id, c.getJSONObject("payload").getString("text"))
+                "clear_restrictions" -> { requireOwner(); policy.clearRestrictions() }
+                "reboot" -> {
+                    requireOwner()
+                    queue.addResult(id, true, "Restarting") // saved first: the restart ends this process
+                    Handler(Looper.getMainLooper()).postDelayed({ runCatching { policy.reboot() } }, 15_000)
+                    return
+                }
+                "release" -> { requireOwner(); policy.releaseOwner() }
+                else -> error("Unknown command")
+            }
+            queue.addResult(id, true, "Done")
+        } catch (e: Exception) {
+            queue.addResult(id, false, (e.message ?: e.javaClass.simpleName).take(300))
+        }
+    }
+
+    private fun requireOwner() { if (!policy.isOwner) error("DeviceGuard is not Device Owner on this tablet") }
+
+    // ---- Location ----
+    private fun allowedNow(): Boolean {
+        val s = store.settings
+        if (!store.consent || !s.optBoolean("location_enabled", false)) return false
+        if (!s.optBoolean("work_hours_only", true)) return true
+        val now = ZonedDateTime.now(runCatching { ZoneId.of(s.optString("timezone")) }.getOrDefault(ZoneId.of("Asia/Kolkata")))
+        val days = s.optJSONArray("work_days") ?: return false
+        if ((0 until days.length()).none { days.getInt(it) == now.dayOfWeek.value }) return false
+        val t = now.toLocalTime()
+        return !t.isBefore(LocalTime.parse(s.getString("work_start"))) && !t.isAfter(LocalTime.parse(s.getString("work_end")))
+    }
+
+    private fun locationDue(force: Boolean): Boolean {
+        val every = store.settings.optInt("report_minutes", 15) * 60_000L
+        return allowedNow() && (force || System.currentTimeMillis() - store.lastLocation >= every - 30_000)
+    }
+
+    private fun captureIfAllowed() { if (allowedNow()) captureLocation() }
+
+    @SuppressLint("MissingPermission")
+    private fun captureLocation() {
+        if (!has(ctx, Manifest.permission.ACCESS_FINE_LOCATION) && !has(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)) return
+        val cancel = CancellationTokenSource()
+        val task = LocationServices.getFusedLocationProviderClient(ctx).getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancel.token)
+        val l = try { Tasks.await(task, 40, TimeUnit.SECONDS) } catch (e: Exception) { cancel.cancel(); null } ?: return
+        store.lastLocation = System.currentTimeMillis()
+        queue.addLocation(
+            JSONObject().put("lat", l.latitude).put("lng", l.longitude).put("accuracy", l.accuracy.toDouble())
+                .put("recorded_at", Instant.ofEpochMilli(l.time).toString())
+        )
+    }
+
+    // ---- Status ----
+    private fun status(): JSONObject {
+        val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val level = (b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0) * 100 / scale.coerceAtLeast(1)
+        val o = JSONObject()
+            .put("battery", level).put("charging", (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0)
+            .put("network", network())
+            .put("free_storage_mb", StatFs(Environment.getDataDirectory().path).availableBytes / 1_048_576)
+            .put("app_version", BuildConfig.VERSION_NAME).put("is_device_owner", policy.isOwner)
+            .put("location_permission", has(ctx, Manifest.permission.ACCESS_FINE_LOCATION) && has(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+            .put("location_enabled", ctx.getSystemService(LocationManager::class.java).isLocationEnabled)
+            .put("policy_state", if (policy.isOwner) store.policyState else "not_device_owner")
+            .put("policy_errors", JSONArray(store.policyErrors))
+        store.policyApplied?.split(":")?.takeIf { it.size == 2 && policy.isOwner }?.let { o.put("policy_id", it[0]).put("policy_version", it[1].toInt()) }
+        return o
+    }
+
+    private fun network(): String {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val n = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "offline"
+        return when {
+            n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            else -> "other"
+        }
+    }
+
+    // ---- Find and notify ----
+    private fun ring() {
+        val audio = ctx.getSystemService(AudioManager::class.java)
+        runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
+        val player = MediaPlayer().apply {
+            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+            setDataSource(ctx, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+            isLooping = true; prepare(); start()
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { player.stop() }; player.release() }, 30_000)
+    }
+
+    private fun message(id: String, text: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("admin", "Messages from admin", NotificationManager.IMPORTANCE_HIGH))
+        if (!nm.areNotificationsEnabled()) error("Notifications are turned off on this tablet")
+        nm.notify(id.hashCode(), NotificationCompat.Builder(ctx, "admin").setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("Message from admin").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).build())
+    }
+
+    companion object {
+        private val LOCK = Any()
+
+        fun has(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+
+        fun enroll(ctx: Context, code: String) {
+            val info = JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("android_version", Build.VERSION.RELEASE)
+            val r = JSONObject(Api.rpc("enroll_device", JSONObject().put("p_code", code).put("p_info", info)))
+            synchronized(LOCK) {
+                val s = Store(ctx)
+                Queue.get(ctx).wipe()
+                s.secret = r.getString("secret"); s.deviceId = r.getString("device_id")
+                s.consent = true; s.revoked = false; s.lastError = null; s.lastApps = 0; s.lastSync = System.currentTimeMillis()
+            }
+        }
+
+        fun login(ctx: Context, code: String, pin: String): String? {
+            val s = Store(ctx)
+            val r = JSONObject(Api.rpc("device_employee_login", auth(s).put("p_code", code).put("p_pin", pin)))
+            if (!r.getBoolean("ok")) return r.getString("error")
+            s.signedIn = r.getString("name")
+            return null
+        }
+
+        fun logout(ctx: Context) { val s = Store(ctx); Api.rpc("device_employee_logout", auth(s)); s.signedIn = null }
+
+        private fun auth(s: Store) = JSONObject().put("p_device", s.deviceId).put("p_secret", s.secret)
+    }
+}
+
+private fun JSONObject.text(k: String): String? = if (isNull(k)) null else optString(k)

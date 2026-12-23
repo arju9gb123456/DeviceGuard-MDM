@@ -1,0 +1,98 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { db, explain, type Device, type Profile, type Query } from './api'
+
+export const Me = createContext<Profile>(null!)
+export const useMe = () => { const me = useContext(Me); return { me, canManage: me.role === 'admin' || me.role === 'super_admin', isSuper: me.role === 'super_admin' } }
+
+/** Loads a table and keeps it fresh. Old data stays on screen when a refresh fails. */
+export function useList<T>(table: string, q: Query = {}, everyMs = 20000) {
+  const [data, setData] = useState<T[] | null>(null), [error, setError] = useState('')
+  const key = JSON.stringify([table, q]), latest = useRef(key)
+  latest.current = key
+  const reload = useCallback(async () => {
+    const [t, query] = JSON.parse(key)
+    try { const r = await db.list<T>(t, query); if (latest.current === key) { setData(r); setError('') } } catch (e) { if (latest.current === key) setError(explain(e)) }
+  }, [key])
+  useEffect(() => { setData(null); reload(); if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), everyMs); return () => clearInterval(i) }, [reload, everyMs])
+  return { data, error, reload }
+}
+
+let push: (m: string, bad?: boolean) => void = () => {}
+export const toast = (m: string, bad = false) => push(m, bad)
+/** Runs an action; shows the result as a toast. Returns true on success. */
+export async function run(fn: () => Promise<unknown>, ok: string) { try { await fn(); if (ok) toast(ok); return true } catch (e) { toast(explain(e), true); return false } }
+export function Toasts() {
+  const [list, set] = useState<{ id: number; m: string; bad: boolean }[]>([])
+  useEffect(() => { push = (m, bad = false) => { const id = Math.random(); set(l => [...l, { id, m, bad }]); setTimeout(() => set(l => l.filter(x => x.id !== id)), bad ? 7000 : 3500) } }, [])
+  return <div role="status" className="fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2">{list.map(t => <div key={t.id} className={`max-w-md rounded-md px-4 py-3 text-white shadow-lg ${t.bad ? 'bg-bad' : 'bg-ink'}`}>{t.m}</div>)}</div>
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  return <dialog ref={ref} onCancel={e => { e.preventDefault(); onClose() }} aria-label={title} className={`m-auto max-h-[90dvh] w-[calc(100%-2rem)] rounded-lg bg-white p-0 text-ink backdrop:bg-ink/50 ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+    <div className="flex items-center justify-between border-b border-line py-2 pr-2 pl-5"><h2 className="text-lg font-semibold">{title}</h2><button className="grid size-10 place-items-center rounded-md hover:bg-paper" onClick={onClose} aria-label="Close"><X size={20} /></button></div>
+    <div className="p-5">{children}</div>
+  </dialog>
+}
+export function Confirm({ title, text, action, bad, onYes, onClose }: { title: string; text: string; action: string; bad?: boolean; onYes: () => Promise<unknown>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  return <Modal title={title} onClose={onClose}><p className="mb-5 text-mute">{text}</p><div className="flex justify-end gap-2"><button className="btn" onClick={onClose}>Cancel</button>
+    <button className={`btn ${bad ? 'btn-bad' : 'btn-main'}`} disabled={busy} onClick={async () => { setBusy(true); await onYes(); onClose() }}>{action}</button></div></Modal>
+}
+export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="block"><span className="mb-1 block font-medium">{label}</span>{children}{hint && <span className="mt-1 block text-sm text-mute">{hint}</span>}</label>
+export const Check = ({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) =>
+  <label className="flex gap-3 py-2"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand" checked={value} disabled={disabled} onChange={e => onChange(e.target.checked)} /><span><span className="font-medium">{label}</span>{hint && <span className="block text-sm text-mute">{hint}</span>}</span></label>
+
+export const Head = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-semibold">{title}</h1>{sub && <p className="mt-1 text-mute">{sub}</p>}</div><div className="flex flex-wrap gap-2">{children}</div></div>
+export const Empty = ({ children }: { children: ReactNode }) => <div className="px-5 py-10 text-center text-mute">{children}</div>
+export function Loaded<T>({ q, empty, children }: { q: { data: T[] | null; error: string }; empty: ReactNode; children: (d: T[]) => ReactNode }) {
+  return <>{q.error && <p role="alert" className="border-b border-line bg-bad-soft px-4 py-3 text-bad">{q.error}{q.data && ' Showing the last loaded data.'}</p>}{q.data ? (q.data.length ? children(q.data) : <Empty>{empty}</Empty>) : !q.error && <Empty>Loading...</Empty>}</>
+}
+type Tone = 'good' | 'bad' | 'warn' | 'off'
+export const Tag = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-block rounded px-2 py-0.5 text-sm font-medium whitespace-nowrap ${{ good: 'bg-brand-soft text-brand', bad: 'bg-bad-soft text-bad', warn: 'bg-warn-soft text-warn', off: 'bg-[#eceeeb] text-mute' }[tone]}`}>{children}</span>
+export const DeviceTag = ({ d }: { d: Device }) => d.enrollment_state === 'pending' ? <Tag tone="off">Not enrolled</Tag> : d.enrollment_state === 'revoked' ? <Tag tone="off">Removed</Tag> : d.online ? <Tag tone="good">Online</Tag> : <Tag tone="bad">Offline</Tag>
+export function PolicyTag({ d }: { d: Device }) {
+  if (d.enrollment_state !== 'active') return <Tag tone="off">Not enrolled</Tag>
+  if (!d.is_device_owner) return <Tag tone="warn">No device control</Tag>
+  if (d.policy_state === 'released') return <Tag tone="warn">Rules cleared</Tag>
+  if (d.policy_version !== d.policy_target_version) return <Tag tone="warn">Waiting to apply</Tag>
+  return d.policy_state === 'failed' ? <Tag tone="bad">Partly applied</Tag> : <Tag tone="good">Applied</Tag>
+}
+export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
+
+export const time = (t: string | null) => t ? new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'
+export function since(t: string | null) {
+  if (!t) return 'Never'
+  const m = Math.max(0, Math.round((Date.now() - +new Date(t)) / 60000))
+  return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`
+}
+export const commandNames: Record<string, string> = { sync: 'Sync now', lock: 'Lock screen', ring: 'Ring', message: 'Message', reboot: 'Restart', clear_restrictions: 'Clear all rules', release: 'Remove device control' }
+const actionNames: Record<string, string> = {
+  'devices.insert': 'Added tablet', 'devices.update': 'Changed tablet', 'devices.delete': 'Deleted tablet', 'employees.insert': 'Added employee', 'employees.update': 'Changed employee', 'employees.delete': 'Deleted employee',
+  'device_policies.insert': 'Created policy', 'device_policies.update': 'Changed policy', 'device_policies.delete': 'Deleted policy', 'profiles.update': 'Changed user role', 'settings.update': 'Changed settings', 'device.enrolled': 'Tablet enrolled',
+  'device.enrollment_code': 'Created enrollment code', 'employee.pin_set': 'Set employee PIN', 'employee.login': 'Employee signed in', 'recovery_pin.set': 'Changed recovery PIN', 'policy.applied': 'Policy applied', 'policy.failed': 'Policy partly applied',
+  'policy.released': 'Rules cleared', 'policy.not_device_owner': 'No device control', 'policy.unknown': 'Policy not applied yet',
+}
+export function actionName(a: string) {
+  if (actionNames[a]) return actionNames[a]
+  const [, type, result] = a.split('.')
+  return a.startsWith('command.') ? `${commandNames[type] ?? type}: ${result === 'applied' ? 'done' : result ?? 'sent'}` : a
+}
+
+type Cell = string | number | boolean | null | undefined
+export async function download(name: string, kind: 'csv' | 'xlsx', head: string[], rows: Cell[][]) {
+  const file = `${name}-${new Date().toISOString().slice(0, 10)}.${kind}`
+  // Text starting with = + - @ could run as a formula in Excel
+  const safe = (c: Cell) => typeof c === 'string' && /^[=+\-@\t\r]/.test(c) ? `'${c}` : c ?? ''
+  if (kind === 'xlsx') {
+    const { default: write } = await import('write-excel-file/browser')
+    const data = [head.map(value => ({ value, fontWeight: 'bold' as const })), ...rows.map(r => r.map(c => { const v = safe(c); return { value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : v } }))]
+    await write(data, { columns: head.map(() => ({ width: 20 })) }).toFile(file)
+    return
+  }
+  const csv = [head, ...rows].map(r => r.map(c => `"${String(safe(c)).replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

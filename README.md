@@ -1,0 +1,100 @@
+# DeviceGuard
+
+Company ke Samsung tablets ko track aur manage karne ka system. Made by Arjun Ahirwar
+
+| Folder | Kya hai |
+|---|---|
+| `supabase/` | Database, roles, security rules, tablet API |
+| `android/` | Tablet app + Device Owner (ek hi APK) |
+| `web/` | React admin panel |
+
+**Signing keys Git mein kabhi mat daalna.** `android/keys/` ignore hota hai.
+
+## 1. Supabase (15 min)
+
+1. Naya project banao. Dusre projects ke database mein ye SQL mat chalana.
+2. SQL Editor mein `supabase/migrations/` ki teeno files **number ke order mein** chalao.
+   Teesri file `pg_cron` use karti hai. Error aaye to Database > Extensions mein `pg_cron` on karke dobara chalao.
+   `supabase/tests/` wali files Supabase par mat chalana.
+3. Authentication > Users mein **sabse pehle apna user** banao. Pehla user apne aap super admin banta hai.
+4. Authentication settings mein public sign-up band kar do.
+5. Project URL aur **publishable (anon) key** copy karo. Secret/service_role key kahin mat daalna.
+
+## 2. Admin panel
+
+```
+cd web
+npm install
+cp .env.example .env.local     # URL aur key bharo
+npm run dev
+```
+
+Khali `.env.local` ke saath panel demo data dikhata hai.
+
+Vercel: Root Directory `web` rakho aur `.env.example` wale variables add karo.
+Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak restrict karo aur billing alert lagao. Bina key ke OpenStreetMap chalta hai.
+
+Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
+
+## 3. APK banana
+
+**GitHub se:** repo > Settings > Secrets and variables > Actions mein `SUPABASE_URL`, `SUPABASE_KEY` aur `DEBUG_KEYSTORE_B64` daalo (`base64 -w0 debug.jks` ka output; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.
+
+**Android Studio se:** `android/` folder kholo, `local.properties.example` ki do lines `local.properties` mein daalo, `debug.jks` ko `android/keys/` mein rakho, Build > Build APK.
+
+## 4. Tablet setup, bina factory reset
+
+Pehle sirf **1 test tablet** par karo.
+
+1. Data ka backup lo aur accounts sync hone do.
+2. Settings > Accounts se saare accounts hatao (Google, Samsung, WhatsApp, Microsoft...).
+3. Secure Folder ka data bahar nikaal ke use hatao. Work Profile aur extra users bhi hatao.
+4. Developer options > USB debugging on karo aur laptop se jodo.
+5. Laptop par:
+
+```
+adb install -t app-debug.apk
+adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
+```
+
+6. `Success` aaye to accounts wapas add karo.
+7. Panel > Tablets > Add tablet se code lo, app mein daalo, aur "Finish setup" ke buttons poore karo.
+
+| Error | Matlab |
+|---|---|
+| `already some accounts on the device` | Koi account bacha hai: `adb shell dumpsys account` se dekho |
+| `already several users on the device` | Secure Folder / Work Profile / extra user bacha hai: `adb shell pm list users` |
+| `INSTALL_FAILED_TEST_ONLY` | `-t` lagana reh gaya |
+
+Samsung phir bhi mana kare to app bina Device Owner ke chalegi: location, battery, map, message aur ring chalenge. App block, lock aur restart nahi.
+
+## 5. Pehla test (isi order mein)
+
+1. App kholo > **Admin recovery** > Recovery PIN > **Clear rules**. Ye chalna chahiye.
+2. **Remove Device Owner** dabao, phir step 4 ki `set-device-owner` command dobara chalao.
+3. Dono theek chalein tab YouTube block, phir screen lock, phir restart test karo.
+4. Wi-Fi lock aur factory reset block **sabse aakhir mein**.
+
+## 6. Tablet atak jaye to
+
+1. Panel > tablet > **Clear all rules** (internet chahiye)
+2. App > Admin recovery > Recovery PIN (bina internet)
+3. Test APK par laptop se: `adb shell dpm remove-active-admin com.deviceguard.app/.AdminReceiver`
+
+Wi-Fi lock 24 ghante server na milne par apne aap khul jata hai (Settings mein badal sakte ho).
+
+Tablet kisi aur ko dena ho: pehle **Remove device control**, "Applied" dikhne ke baad **Remove from management**.
+
+## 7. App update
+
+`adb install -r -t app-debug.apk`. "Block new app installs" on ho to pehle Clear all rules karo.
+
+Production ke liye apni release key banao (`RELEASE_KEYSTORE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) aur uska backup rakho. Test APK se release APK par jane ke liye Device Owner hatakar app dobara install karni padti hai, isliye 5+ tablets se **pehle** release key par aa jao.
+
+## Limits
+
+- Tablet awake ho to command ~1 min mein pahunchti hai, sleep mein der lagti hai. Push (FCM) abhi nahi hai.
+- Location Android ke hisaab se late ho sakti hai. Band ya offline tablet ki sirf last location dikhti hai.
+- Email alerts, admin MFA aur panel se app install karwana abhi nahi hai.
+- Naye tablets ka QR enrollment code app mein hai, par QR banane ka tool nahi hai aur ye test nahi hua.
+- Employees ko likhit mein batao ki tablet manage hota hai aur location kab li jati hai.

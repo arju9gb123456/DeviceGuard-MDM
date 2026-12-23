@@ -1,0 +1,54 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Bell, Lock, MessageSquare, RefreshCw, RotateCcw } from 'lucide-react'
+import { db, type Command, type Device, type Employee, type Loc, type Policy } from '../api'
+import MapView, { type Pin } from '../MapView'
+import { Confirm, DeviceTag, Empty, Field, Head, Loaded, Modal, PolicyTag, StatusTag, commandNames, run, since, time, useList, useMe } from '../ui'
+import { CodeModal } from './Devices'
+import { toPins } from './MapPage'
+
+export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+export default function DevicePage() {
+  const { id = '' } = useParams(), go = useNavigate(), { canManage, isSuper } = useMe()
+  const q = useList<Device>('device_overview', { eq: { id } }, 10000), d = q.data?.[0]
+  const emps = useList<Employee>('employees', { order: 'name' }, 0), policies = useList<Policy>('device_policies', { order: 'name' }, 0)
+  const cmds = useList<Command>('device_commands', { eq: { device_id: id }, order: 'created_at', desc: true, limit: 15 }, 10000), apps = useList<{ apps: { p: string; n: string }[] }>('device_apps', { eq: { device_id: id } }, 60000)
+  const [day, setDay] = useState(today()), [ask, setAsk] = useState(''), [text, setText] = useState('')
+  const range = useMemo(() => { const a = new Date((day || today()) + 'T00:00:00'); return [a.toISOString(), new Date(+a + 86399999).toISOString()] }, [day])
+  const locs = useList<Loc>('device_locations', { eq: { device_id: id }, gte: ['recorded_at', range[0]], lte: ['recorded_at', range[1]], order: 'recorded_at', limit: 1000 }, 60000)
+  const path = useMemo(() => (locs.data ?? []).map(l => [l.lat, l.lng] as [number, number]), [locs.data])
+  const pins = useMemo<Pin[]>(() => { const l = locs.data?.at(-1); return day === today() && d ? toPins([d]) : l ? [{ id: 'last', lat: l.lat, lng: l.lng, title: 'Last report that day', text: time(l.recorded_at) }] : [] }, [locs.data, day, d])
+  if (q.data && !d) return <Empty>This tablet does not exist. <Link className="text-brand underline" to="/devices">All tablets</Link></Empty>
+  if (!d) return <Empty>{q.error || 'Loading...'}</Empty>
+  const send = async (type: string, payload = {}) => { if (await run(() => db.rpc('send_command', { p_devices: [id], p_type: type, p_payload: payload }), 'Sent. The tablet picks it up when it is awake and online.')) cmds.reload() }
+  const edit = async (patch: object, ok: string) => { await run(() => db.update('devices', [id], patch), ok); q.reload() }
+  const active = d.enrollment_state === 'active', policy = policies.data?.find(p => p.id === d.policy_id)
+  const facts: [string, ReactNode][] = [['Last report', since(d.last_seen_at)], ['Battery', d.battery == null ? '-' : `${d.battery}%${d.charging ? ', charging' : ''}`], ['Network', { wifi: 'Wi-Fi', mobile: 'Mobile data', other: 'Other', offline: 'Offline' }[d.network ?? ''] ?? '-'], ['Free storage', d.free_storage_mb == null ? '-' : `${(d.free_storage_mb / 1024).toFixed(1)} GB`],
+    ['Location', d.location_permission == null ? '-' : d.location_permission && d.location_enabled ? 'On' : <span className="text-bad">{d.location_permission ? 'GPS off' : 'Permission missing'}</span>], ['Signed in', d.signed_in_name ?? 'Nobody'], ['Android', d.android_version ?? '-'], ['App version', d.app_version ?? '-']]
+  const button = (type: string, Icon: typeof Lock, needOwner = true, confirm = false) => <button className="btn" disabled={!active || (needOwner && !d.is_device_owner)} onClick={() => confirm || type === 'message' ? setAsk(type) : send(type)}><Icon size={17} />{commandNames[type]}</button>
+  return <><Link to="/devices" className="text-brand hover:underline">All tablets</Link>
+    <Head title={<span className="flex flex-wrap items-center gap-3">{d.name}<DeviceTag d={d} /></span>} sub={[d.asset_tag, d.manufacturer, d.model].filter(Boolean).join(', ')}>{canManage && !active && <button className="btn btn-main" onClick={() => setAsk('code')}>Get enrollment code</button>}</Head>
+    {canManage && <div className="mb-5 flex flex-wrap gap-2">{button('sync', RefreshCw, false)}{button('lock', Lock)}{button('ring', Bell, false)}{button('message', MessageSquare, false)}{button('reboot', RotateCcw, true, true)}</div>}
+    <div className="grid gap-5 lg:grid-cols-[1fr_360px]"><div className="min-w-0 space-y-5">
+      <dl className="card grid grid-cols-2 gap-x-4 gap-y-4 p-4 sm:grid-cols-4">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-mute">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+      <section className="card overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"><h2 className="font-semibold">Location history</h2><input type="date" aria-label="Day" className="field w-auto" max={today()} value={day} onChange={e => setDay(e.target.value || today())} /></div><MapView pins={pins} path={path} className="h-80 w-full bg-[#e6eae6]" />
+        <p className="px-4 py-3 text-mute">{locs.error || (!locs.data ? 'Loading...' : locs.data.length ? `${locs.data.length} reports, from ${time(locs.data[0].recorded_at)} to ${time(locs.data.at(-1)!.recorded_at)}` : 'No location reports on this day.')}</p></section>
+      <section className="card"><h2 className="border-b border-line px-4 py-3 font-semibold">Recent commands</h2><div className="overflow-x-auto"><Loaded q={cmds} empty="No commands sent yet.">{c => <table className="tbl"><tbody>{c.map(x => <tr key={x.id}><td>{commandNames[x.type]}{x.payload?.text && <span className="block text-sm text-mute">{x.payload.text}</span>}</td><td><StatusTag s={x.status} />{x.status === 'failed' && <span className="mt-1 block text-sm text-bad">{x.result}</span>}</td><td className="whitespace-nowrap text-mute">{time(x.created_at)}</td></tr>)}</tbody></table>}</Loaded></div></section>
+    </div><div className="space-y-5">
+      <section className="card space-y-4 p-4"><Field label="Assigned to"><select className="field" disabled={!canManage} value={d.employee_id ?? ''} onChange={e => edit({ employee_id: e.target.value || null }, 'Assignment saved')}><option value="">Nobody</option>{emps.data?.filter(e => e.active || e.id === d.employee_id).map(e => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}</select></Field>
+        <Field label="Policy"><select className="field" disabled={!canManage} value={d.uses_default_policy ? '' : d.policy_id ?? ''} onChange={e => edit({ policy_id: e.target.value || null }, 'Policy saved')}><option value="">Default ({policies.data?.find(p => p.is_default)?.name})</option>{policies.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <div><PolicyTag d={d} />{active && !d.is_device_owner && <p className="mt-2 text-mute">Tracking works, but blocking, lock and restart need the one-time USB setup from the guide.</p>}{d.policy_errors?.map(e => <p key={e} className="mt-2 text-bad">{e}</p>)}</div></section>
+      <section className="card"><h2 className="border-b border-line px-4 py-3 font-semibold">Installed apps</h2><div className="max-h-80 overflow-y-auto"><Loaded q={apps} empty="The list arrives after the first sync.">{a => <ul>{a[0].apps.map(x => { const listed = policy?.packages.includes(x.p), blocked = policy && (policy.app_mode === 'blocklist' ? listed : !listed); return <li key={x.p} className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-0"><span className="min-w-0"><span className="block">{x.n}</span><span className="block truncate text-sm text-mute">{x.p}</span></span>{blocked && <span className="text-sm font-medium text-bad">Blocked</span>}</li> })}</ul>}</Loaded></div>{canManage && <p className="border-t border-line px-4 py-3 text-sm text-mute">Choose blocked apps under <Link className="text-brand underline" to="/policies">Policies</Link>.</p>}</section>
+      {canManage && <section className="card flex flex-col items-stretch gap-2 p-4"><h2 className="font-semibold">Recovery and removal</h2>
+        <button className="btn" disabled={!active || !d.is_device_owner} onClick={() => setAsk('clear_restrictions')}>Clear all rules</button>{isSuper && <button className="btn btn-bad" disabled={!active || !d.is_device_owner} onClick={() => setAsk('release')}>Remove device control</button>}
+        {active ? <button className="btn btn-bad" onClick={() => setAsk('revoke')}>Remove from management</button> : isSuper && <button className="btn btn-bad" onClick={() => setAsk('delete')}>Delete tablet and history</button>}</section>}
+    </div></div>
+    {ask === 'code' && <CodeModal id={id} name={d.name} onClose={() => { setAsk(''); q.reload() }} />}
+    {ask === 'message' && <Modal title={`Message to ${d.name}`} onClose={() => setAsk('')}><form onSubmit={e => { e.preventDefault(); send('message', { text: text.trim() }); setText(''); setAsk('') }}><textarea className="field mb-4" aria-label="Message" rows={4} maxLength={500} required autoFocus value={text} onChange={e => setText(e.target.value)} /><button className="btn btn-main w-full" disabled={!text.trim()}>Send message</button></form></Modal>}
+    {ask === 'reboot' && <Confirm title="Restart tablet?" text="The tablet restarts about 15 seconds after it gets the command. Unsaved work on it is lost." action="Restart" onYes={() => send('reboot')} onClose={() => setAsk('')} />}
+    {ask === 'clear_restrictions' && <Confirm title="Clear all rules?" text="Every block and lock on this tablet is lifted. Rules return when its policy is next saved or changed." action="Clear rules" onYes={() => send('clear_restrictions')} onClose={() => setAsk('')} />}
+    {ask === 'release' && <Confirm bad title="Remove device control?" text="DeviceGuard stops being Device Owner on this tablet, without a factory reset. To get control back, the USB setup must be done again." action="Remove control" onYes={() => send('release')} onClose={() => setAsk('')} />}
+    {ask === 'revoke' && <Confirm bad title="Remove from management?" text={d.is_device_owner ? 'The tablet stops reporting and its credential is cancelled, but the current blocks STAY on it. If you are giving the tablet away, use "Remove device control" first and wait until it shows as applied.' : 'The tablet stops reporting and its credential is cancelled. You can enroll it again with a new code.'} action="Remove tablet" onYes={async () => { await run(() => db.rpc('revoke_device', { p_device: id }), 'Tablet removed'); q.reload() }} onClose={() => setAsk('')} />}
+    {ask === 'delete' && <Confirm bad title="Delete tablet?" text="Its location history, commands and alerts are deleted for good." action="Delete" onYes={async () => { if (await run(() => db.rpc('delete_device', { p_device: id }), 'Tablet deleted')) go('/devices') }} onClose={() => setAsk('')} />}
+  </>
+}

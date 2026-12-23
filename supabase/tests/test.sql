@@ -1,0 +1,88 @@
+\set ON_ERROR_STOP on
+create function pg_temp.fails(q text, want text) returns void language plpgsql as $$
+begin execute q; raise exception 'TEST FAIL: should have failed: %', q;
+exception when others then if sqlerrm not like '%'||want||'%' then raise exception 'TEST FAIL [%] got: %', q, sqlerrm; end if; end $$;
+create temp table v(k text primary key, val text); grant all on v to anon, authenticated;
+insert into auth.users(id,email) values ('00000000-0000-0000-0000-000000000001','boss@x.in'),('00000000-0000-0000-0000-000000000002','view@x.in'),('00000000-0000-0000-0000-000000000003','new@x.in');
+do $$ begin assert (select array_agg(role order by email) from profiles)=array['super_admin','pending','pending'];  end $$;
+update settings set work_hours_only=false;
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+select set_user_role('00000000-0000-0000-0000-000000000002','viewer');
+select pg_temp.fails($$select set_user_role('00000000-0000-0000-0000-000000000001','viewer')$$,'last_super_admin');
+insert into employees(code,name) values ('E01','Ravi'),('E02','Sana');
+insert into devices(name,employee_id) select 'Tab 1',id from employees where code='E01';
+insert into devices(name) values ('Tab 2');
+select set_employee_pin(id,'123456') from employees;
+insert into v select 'dev',id from devices where name='Tab 1'; insert into v select 'dev2',id from devices where name='Tab 2';
+insert into v select 'code',issue_enrollment_code((select val::uuid from v where k='dev'));
+insert into v select 'code2',issue_enrollment_code((select val::uuid from v where k='dev2'));
+select set_recovery_pin('rescue-2026');
+select pg_temp.fails($$update devices set enrollment_state='active'$$,'permission denied');
+select pg_temp.fails($$select * from device_credentials$$,'permission denied');
+select pg_temp.fails($$select raise_alert(null,'x','x')$$,'permission denied');
+-- viewer / pending / anon
+set request.uid='00000000-0000-0000-0000-000000000002';
+do $$ declare n int; begin assert (select count(*) from devices)=2; update devices set name='hack'; get diagnostics n=row_count; assert n=0; end $$;
+select pg_temp.fails($$select send_command(array(select id from devices),'lock')$$,'not_allowed');
+select pg_temp.fails($$select set_user_role(auth.uid(),'super_admin')$$,'not_allowed');
+set request.uid='00000000-0000-0000-0000-000000000003';
+do $$ begin assert (select count(*) from devices)=0; assert (select count(*) from device_overview)=0; assert (select count(*) from profiles)=1; end $$;
+select pg_temp.fails($$select issue_enrollment_code((select val::uuid from v where k='dev'))$$,'not_allowed');
+reset request.uid; set role anon;
+select pg_temp.fails($$select * from devices$$,'permission denied');
+select pg_temp.fails($$select set_recovery_pin('aaaaaaaaaa')$$,'permission denied');
+select pg_temp.fails($$select enroll_device('AAAAA-AAAAA','{}')$$,'invalid_code');
+insert into v select 'enr',enroll_device(lower(val),'{"model":"SM-X400"}') from v where k='code';
+select pg_temp.fails($$select enroll_device((select val from v where k='code'),'{}')$$,'invalid_code');
+insert into v select 'sec',val::jsonb->>'secret' from v where k='enr';
+select pg_temp.fails($$select device_sync((select val::uuid from v where k='dev'),'bad','{}')$$,'invalid_credentials');
+select pg_temp.fails($$select device_sync((select val::uuid from v where k='dev2'),(select val from v where k='sec'),'{}')$$,'invalid_credentials');
+select pg_temp.fails($$select device_sync((select val::uuid from v where k='dev'),null,'{}')$$,'invalid_credentials');
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+do $$ begin assert send_command(array(select id from devices),'lock')=1; end $$;
+set role anon; reset request.uid;
+insert into v select 'sync',device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),
+ '{"battery":9,"charging":false,"is_device_owner":true,"location_permission":true,"location_enabled":true,"policy_state":"failed","policy_errors":["x"]}',
+ jsonb_build_array(jsonb_build_object('lat',23.25,'lng',77.41,'accuracy',12,'recorded_at',now()-interval '1 hour'),
+  jsonb_build_object('lat',23.26,'lng',77.42,'accuracy',9,'recorded_at',now()),jsonb_build_object('lat',999,'lng',1,'recorded_at',now()),
+  jsonb_build_object('lat',1,'lng',1,'recorded_at',now()+interval '1 day')),'[{"p":"a.b","n":"App"}]','[]');
+do $$ declare j jsonb; begin select val::jsonb into j from v where k='sync';
+ assert jsonb_array_length(j->'commands')=1; assert j->'policy'->>'name'='Standard'; assert j->>'assigned_to'='Ravi'; assert j->'recovery'->>'hash' is not null; assert not (j->>'rotate')::boolean; end $$;
+insert into v select 'sync2',device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),
+ '{"battery":50,"location_permission":true,"location_enabled":true,"policy_state":"applied"}','[]',null,
+ jsonb_build_array(jsonb_build_object('id',(select val::jsonb->'commands'->0->>'id' from v where k='sync'),'ok',true,'message','ok')));
+do $$ declare j jsonb; d uuid:=(select val::uuid from v where k='dev'); s text:=(select val from v where k='sec'); n text; begin
+ assert (select jsonb_array_length(val::jsonb->'commands') from v where k='sync2')=0;
+ assert device_employee_login(d,s,'e02','123456')->>'error'='not_assigned';
+ assert device_employee_login(d,s,'e01','123456')->>'name'='Ravi';
+ for i in 1..5 loop assert device_employee_login(d,s,'e01','000000')->>'error'='wrong_login'; end loop;
+ assert device_employee_login(d,s,'e01','123456')->>'error'='locked';
+ n:=device_rotate_secret(d,s); perform device_sync(d,s,'{}'); perform device_sync(d,n,'{}'); update v set val=n where k='sec';
+ begin perform device_sync(d,s,'{}'); raise 'TEST FAIL old secret'; exception when others then assert sqlerrm='invalid_credentials', sqlerrm; end;
+ begin for i in 1..40 loop perform device_sync(d,n,'{}'); end loop; raise 'TEST FAIL rate'; exception when others then assert sqlerrm='rate_limited', sqlerrm; end;
+end $$;
+reset role;
+do $$ declare d uuid:=(select val::uuid from v where k='dev'); begin
+ assert (select count(*) from device_locations)=2; assert (select lat from device_status where device_id=d)=23.26;
+ assert (select status from device_commands)='applied';
+ assert (select count(*) from alerts where type='low_battery' and resolved_at is not null)=1;
+ assert (select count(*) from alerts where type='policy_failed' and resolved_at is not null)=1;
+ update device_status set last_seen_at=now()-interval '3 hours'; update device_commands set status='pending',expires_at=now()-interval '1s';
+ perform run_maintenance(); perform run_maintenance();
+ assert (select count(*) from alerts where type='offline' and resolved_at is null)=1; assert (select status from device_commands)='expired';
+ update settings set work_hours_only=true;
+ assert location_allowed('2026-12-23 05:00+00'); assert not location_allowed('2026-12-23 20:00+00'); assert not location_allowed('2026-12-27 05:00+00');
+ update device_policies set lock_wifi=true; assert (select version from device_policies)=2;
+end $$;
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+do $$ begin assert (select signed_in_name from device_overview where name='Tab 1')='Ravi'; end $$;
+update devices set employee_id=null where name='Tab 1';
+do $$ begin assert (select signed_in_name from device_overview where name='Tab 1') is null; end $$;
+select pg_temp.fails($$select delete_device((select val::uuid from v where k='dev'))$$,'revoke_first');
+select revoke_device((select val::uuid from v where k='dev'));
+set role anon;
+select pg_temp.fails($$select device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),'{}')$$,'device_revoked');
+reset role;
+select 'recovery', salt, hash from recovery_pin;
+select action, actor, count(*) from audit_logs group by 1,2 order by 1;
+\echo ALL TESTS PASSED

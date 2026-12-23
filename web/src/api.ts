@@ -1,0 +1,92 @@
+import { createClient } from '@supabase/supabase-js'
+import { demo } from './demo'
+
+export type Role = 'pending' | 'viewer' | 'admin' | 'super_admin'
+export type Profile = { id: string; email: string; full_name: string; role: Role }
+export type Device = {
+  id: string; name: string; asset_tag: string | null; serial: string | null; notes: string | null; manufacturer: string | null; model: string | null
+  android_version: string | null; employee_id: string | null; employee_name: string | null; employee_code: string | null; department: string | null
+  policy_id: string | null; uses_default_policy: boolean; policy_name: string | null; policy_target_version: number | null
+  enrollment_state: 'pending' | 'active' | 'revoked'; enrolled_at: string | null; last_seen_at: string | null; battery: number | null; charging: boolean | null
+  network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; location_permission: boolean | null
+  location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
+  signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
+  online: boolean; open_alerts: number
+}
+export type Employee = { id: string; code: string; name: string; phone: string | null; department: string | null; active: boolean }
+export type Policy = {
+  id: string; name: string; is_default: boolean; version: number; app_mode: 'blocklist' | 'allowlist'; packages: string[]; lock_wifi: boolean
+  block_installs: boolean; block_unknown_sources: boolean; block_factory_reset: boolean; block_usb_transfer: boolean; block_date_time: boolean
+  force_location: boolean; password_complexity: 'none' | 'low' | 'medium' | 'high'; max_lock_seconds: number
+}
+export type Command = { id: string; device_id: string; type: string; payload: { text?: string }; status: string; result: string | null; created_at: string; finished_at: string | null }
+export type Alert = { id: number; device_id: string; type: string; message: string; created_at: string; resolved_at: string | null }
+export type Audit = { id: number; actor: string; action: string; device_id: string | null; details: Record<string, unknown>; created_at: string }
+export type Loc = { id: number; device_id: string; lat: number; lng: number; accuracy: number | null; recorded_at: string }
+export type Settings = {
+  report_minutes: number; offline_minutes: number; low_battery: number; location_enabled: boolean; work_hours_only: boolean; work_start: string; work_end: string
+  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number
+}
+export type Query = { eq?: Record<string, unknown>; gte?: [string, string]; lte?: [string, string]; isNull?: string; order?: string; desc?: boolean; limit?: number }
+export interface Backend {
+  list<T>(table: string, q?: Query): Promise<T[]>
+  insert(table: string, row: object): Promise<string>
+  update(table: string, ids: string[] | true, patch: object): Promise<void>
+  remove(table: string, id: string): Promise<void>
+  rpc<T = void>(name: string, args?: object): Promise<T>
+  session(): Promise<string | null>
+  signIn(email: string, password: string): Promise<void>
+  signOut(): Promise<void>
+}
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env.VITE_SUPABASE_KEY as string | undefined
+export const isDemo = !url || !key
+
+const messages: [string, string][] = [
+  ['not_allowed', 'Your role does not allow this.'], ['row-level security', 'Your role does not allow this.'],
+  ['last_super_admin', 'At least one super admin must remain.'], ['revoke_first', 'Remove the tablet from management first, then delete it.'],
+  ['pin_must_be', 'PIN must be 6 to 12 digits.'], ['recovery_pin_min_8', 'Recovery PIN needs at least 8 characters.'],
+  ['work_end_must', 'Work end time must be after the start time.'], ['time zone', 'That time zone name is not valid.'],
+  ['duplicate key', 'That name, code or tag is already in use.'], ['employees_code_check', 'Employee code can use only A-Z, 0-9 and "-", at least 2 characters.'],
+  ['Invalid login', 'Wrong email or password.'], ['Failed to fetch', 'Could not reach the server. Check your internet connection.'],
+  ['violates check', 'One of the values is outside its allowed range.'],
+]
+export const explain = (e: unknown) => {
+  const m = String((e as Error)?.message ?? e)
+  return messages.find(([k]) => m.includes(k))?.[1] ?? m
+}
+
+function supabaseBackend(): Backend {
+  const sb = createClient(url!, key!)
+  const must = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data }
+  return {
+    async list<T>(table: string, q: Query = {}) {
+      const want = q.limit ?? 5000, out: T[] = []
+      while (out.length < want) { // Supabase returns at most 1000 rows per request
+        const size = Math.min(1000, want - out.length)
+        let r = sb.from(table).select('*')
+        for (const [k, v] of Object.entries(q.eq ?? {})) r = r.eq(k, v as string)
+        if (q.gte) r = r.gte(...q.gte)
+        if (q.lte) r = r.lte(...q.lte)
+        if (q.isNull) r = r.is(q.isNull, null)
+        if (q.order) r = r.order(q.order, { ascending: !q.desc })
+        const rows = must(await r.range(out.length, out.length + size - 1)) as T[]
+        out.push(...rows)
+        if (rows.length < size) break
+      }
+      return out
+    },
+    async insert(table, row) { return (must(await sb.from(table).insert(row).select('id').single()) as { id: string }).id },
+    async update(table, ids, patch) {
+      const r = ids === true ? await sb.from(table).update(patch).eq('id', true).select('id') : await sb.from(table).update(patch).in('id', ids).select('id')
+      if (!must(r)?.length) throw new Error('not_allowed') // RLS hides rows instead of failing
+    },
+    async remove(table, id) { if (!must(await sb.from(table).delete().eq('id', id).select('id'))?.length) throw new Error('not_allowed') },
+    async rpc<T>(name: string, args = {}) { return must(await sb.rpc(name, args)) as T },
+    async session() { return (await sb.auth.getSession()).data.session?.user.id ?? null },
+    async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error },
+    async signOut() { await sb.auth.signOut() },
+  }
+}
+export const db: Backend = isDemo ? demo : supabaseBackend()
