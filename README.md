@@ -82,7 +82,7 @@ Samsung phir bhi mana kare to app bina Device Owner ke chalegi: location, batter
 
 1. Panel > tablet > **Clear all rules** (internet chahiye)
 2. App > Admin recovery > Recovery PIN (bina internet)
-3. Test APK par laptop se: `adb shell dpm remove-active-admin com.deviceguard.app/.AdminReceiver`
+3. Laptop wala rescue ab nahi hai (app khud update ho sake iske liye), isliye **Recovery PIN sambhal kar rakhna**.
 
 Wi-Fi lock 24 ghante server na milne par apne aap khul jata hai (Settings mein badal sakte ho).
 
@@ -90,7 +90,9 @@ Tablet kisi aur ko dena ho: pehle **Remove device control**, "Applied" dikhne ke
 
 ## 7. App update
 
-`adb install -r -t app-debug.apk`. "Block new app installs" on ho to pehle Clear all rules karo.
+Panel > tablet > **Update app**. Tablet panel ke saath publish hua naya version khud download aur install karta hai, cable ya tap ke bina. Device control on hona chahiye. Kai tablets ek saath: Tablets page par select karke "Update app".
+
+`android/` mein `main` par har push ke baad naya version apne aap publish hota hai, par tablet par tabhi jata hai jab admin button dabaye.
 
 Production ke liye apni release key banao (`RELEASE_KEYSTORE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) aur uska backup rakho. Test APK se release APK par jane ke liye Device Owner hatakar app dobara install karni padti hai, isliye 5+ tablets se **pehle** release key par aa jao.
 
