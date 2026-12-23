@@ -13,6 +13,8 @@ timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r
 sleep 20
 adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell dumpsys account | sed -n '1,40p'
+adb shell pm list users
 adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
 adb logcat -c
 adb shell am start -W -n com.deviceguard.app/.MainActivity
