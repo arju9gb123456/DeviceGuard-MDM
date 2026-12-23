@@ -199,6 +199,7 @@ class PolicyManager(private val ctx: Context) {
         if (!isOwner) return
         clearRestrictions() // throws if something is still locked, so we never leave locks with no owner
         dpm.clearDeviceOwnerApp(ctx.packageName)
+        store.pausedPolicy = null // if device control is set up again, the rules come back by themselves
     }
 
     /** Works offline: the admin's recovery PIN is checked against a salted hash saved at the last sync. */
