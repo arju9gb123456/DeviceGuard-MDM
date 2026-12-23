@@ -27,7 +27,7 @@ function Shell({ me, out }: { me: Profile; out: () => void }) {
   useEffect(() => { setOpen(false); scrollTo(0, 0) }, [at.pathname])
   return <div className="min-h-dvh lg:pl-56">
     <aside className={`fixed inset-y-0 left-0 z-30 flex w-56 flex-col overflow-y-auto bg-side text-white transition-transform lg:visible lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'}`}>
-      <div className="flex items-center gap-2.5 px-5 py-5 text-lg font-semibold"><img src="/icon.svg" alt="" className="size-7" />DeviceGuard</div>
+      <div className="flex items-center gap-2.5 px-5 py-5 text-lg font-semibold"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" className="size-7" />DeviceGuard</div>
       <nav className="flex-1 px-2.5">{nav.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `mb-0.5 flex min-h-10 items-center gap-3 rounded-md px-3 ${isActive ? 'bg-white/14 font-medium' : 'text-white/80 hover:bg-white/8'}`}><Icon size={18} />{label}{to === '/alerts' && alerts > 0 && <span className="ml-auto rounded bg-[#e9b7a6] px-1.5 text-sm font-semibold text-side">{alerts}</span>}</NavLink>)}</nav>
       <div className="px-5 py-4 text-sm text-white/75"><p className="truncate">{me.full_name || me.email}</p>{!isDemo && <button className="mt-1 flex min-h-10 items-center gap-2 hover:text-white" onClick={out}><LogOut size={16} />Sign out</button>}<p className="mt-2">Made by Arjun Ahirwar</p></div>
     </aside>
@@ -45,7 +45,7 @@ function Shell({ me, out }: { me: Profile; out: () => void }) {
 function Login({ done }: { done: () => void }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await db.signIn(email.trim(), password); done() } catch (x) { setError(explain(x)) } setBusy(false) }
-  return <main className="grid min-h-dvh place-items-center bg-side p-4"><form onSubmit={go} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6"><div className="flex items-center gap-3"><img src="/icon.svg" alt="" className="size-9" /><h1 className="text-xl font-semibold">Sign in to DeviceGuard</h1></div>
+  return <main className="grid min-h-dvh place-items-center bg-side p-4"><form onSubmit={go} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6"><div className="flex items-center gap-3"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" className="size-9" /><h1 className="text-xl font-semibold">Sign in to DeviceGuard</h1></div>
     <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></Field>
     <Field label="Password"><input className="field" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
     {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form></main>
@@ -62,4 +62,4 @@ function App() {
   if (me.role === 'pending') return <main className="grid min-h-dvh place-content-center gap-3 p-6 text-center"><h1 className="text-xl font-semibold">Waiting for approval</h1><p className="text-mute">A super admin must give {me.email} a role under Settings.</p><button className="btn" onClick={load}>Check again</button><button className="btn" onClick={out}>Sign out</button></main>
   return <Me.Provider value={me}><Shell me={me} out={out} /></Me.Provider>
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /><Toasts /></BrowserRouter></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><App /><Toasts /></BrowserRouter></StrictMode>)

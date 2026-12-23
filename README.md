@@ -32,7 +32,9 @@ npm run dev
 
 Server ka URL aur publishable key `web/.env` mein hai. Demo data dekhna ho to `.env.local` mein dono values khali rakho.
 
-Vercel: Root Directory `web` rakho.
+Online panel: https://arju9gb123456.github.io/DeviceGuard-MDM/ (`web/` mein har push par apne aap update hota hai).
+
+Vercel par dalna ho to: Root Directory `web` rakho.
 Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak restrict karo aur billing alert lagao. Bina key ke OpenStreetMap chalta hai.
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
