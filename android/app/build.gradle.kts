@@ -20,9 +20,10 @@ android {
         minSdk = 31
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.$versionCode"
         buildConfigField("String", "SUPABASE_URL", "\"${conf("SUPABASE_URL").trimEnd('/')}\"")
+        buildConfigField("String", "UPDATE_URL", "\"${conf("UPDATE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${conf("SUPABASE_KEY")}\"")
     }
     signingConfigs {

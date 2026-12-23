@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -34,8 +36,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF0B5D57), background = Color(0xFFF6F7F5), surface = Color.White)) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root() }
+            GuardTheme {
+                Surface(Modifier.fillMaxSize(), color = Ground, contentColor = Ink) { Root() }
             }
         }
     }
@@ -48,14 +50,36 @@ private fun Root() {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(3000); tick++ } }
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val store = remember { Store(ctx) }
-            val ready = remember(tick) { store.enrolled && !store.revoked }
+    val store = remember { Store(ctx) }
+    val ready = remember(tick) { store.enrolled && !store.revoked }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Banner(store, ready, tick)
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (ready) Home(store, tick) { tick++ } else Enroll(store) { tick++ }
             Recovery(store, tick) { tick++ }
-            Text("DeviceGuard ${BuildConfig.VERSION_NAME}  |  Made by Arjun Ahirwar", style = MaterialTheme.typography.bodySmall, color = Color(0xFF66706E))
+            Text("DeviceGuard ${BuildConfig.VERSION_NAME}. Made by Arjun Ahirwar", style = MaterialTheme.typography.bodyMedium, color = Mute)
+        }
+    }
+}
+
+@Composable
+private fun Banner(store: Store, ready: Boolean, tick: Int) {
+    val state = remember(tick) {
+        when {
+            !ready -> "Company tablet management"
+            store.lastError != null -> "Not connected. Reports are saved and sent later."
+            else -> "Connected. Last sync ${ago(store.lastSync).lowercase()}."
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(BrandDark).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Mark(white = true, Modifier.size(64.dp))
+            Column {
+                Text(if (ready) store.deviceName ?: "This tablet" else "Set up this tablet", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(state, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFCFE0DC))
+            }
         }
     }
 }
@@ -64,7 +88,7 @@ private fun Root() {
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -73,8 +97,8 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 private fun Line(label: String, value: String, warn: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF66706E))
-        Text(value, color = if (warn) Color(0xFFB3401F) else Color.Unspecified)
+        Text(label, color = Mute)
+        Text(value, color = if (warn) Bad else Color.Unspecified)
     }
 }
 
@@ -86,7 +110,6 @@ private fun Enroll(store: Store, done: () -> Unit) {
     var agree by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(if (store.revoked) Api.explain("device_revoked") else "") }
-    Text("Set up this tablet", style = MaterialTheme.typography.headlineMedium)
     Section("What your company can see") {
         Text("This is a company-owned tablet. DeviceGuard sends its location (by default only in work hours, but at any time while it is reported lost), battery, network, storage, installed app names, policy status and an activity log (restarts, charging, network, app installs) to your company's admin.")
         Text("It does not read your messages, calls, photos, passwords or browsing.")
@@ -99,7 +122,7 @@ private fun Enroll(store: Store, done: () -> Unit) {
     Section("Enrollment code") {
         OutlinedTextField(code, { code = it.uppercase().take(12) }, Modifier.fillMaxWidth(), label = { Text("Code from your admin") }, singleLine = true)
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-        Button(enabled = agree && code.length >= 10 && !busy, onClick = {
+        MainButton(if (busy) "Enrolling..." else "Enroll tablet", agree && code.length >= 10 && !busy) {
             busy = true; error = ""
             scope.launch {
                 val e = withContext(Dispatchers.IO) {
@@ -108,7 +131,7 @@ private fun Enroll(store: Store, done: () -> Unit) {
                 busy = false
                 if (e == null) { Agent.start(ctx); done() } else error = if (e == "offline") "No connection to the server. Check the internet and try again." else Api.explain(e)
             }
-        }) { Text(if (busy) "Enrolling..." else "Enroll tablet") }
+        }
     }
 }
 
@@ -120,20 +143,19 @@ private fun Home(store: Store, tick: Int, refresh: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val pending by produceState(0, tick) { value = withContext(Dispatchers.IO) { Queue.get(ctx).pendingCount() } }
 
-    Text(store.deviceName ?: "This tablet", style = MaterialTheme.typography.headlineMedium)
     Permissions(tick, refresh)
-    Login(store, tick, refresh)
     Section("Status") {
         Line("Assigned to", store.assignedTo ?: "Nobody yet")
         Line("Last sync", ago(store.lastSync))
         Line("Last location sent or saved", ago(store.lastLocation))
         Line("Reports waiting", "$pending")
-        store.lastError?.let { Text(Api.explain(it), color = Color(0xFFB3401F)) }
-        Button(enabled = !busy, onClick = {
+        store.lastError?.let { Text(Api.explain(it), color = Bad) }
+        MainButton(if (busy) "Syncing..." else "Sync now", !busy) {
             busy = true
             scope.launch { withContext(Dispatchers.IO) { SyncEngine(ctx).run(forceLocation = true) }; busy = false; refresh() }
-        }) { Text(if (busy) "Syncing..." else "Sync now") }
+        }
     }
+    Login(store, tick, refresh)
     Section("Rules on this tablet") {
         val blocked = remember(tick) { store.suspended.map(policy::appLabel) }
         Line("Device control", if (policy.isOwner) "Active" else "Not active", !policy.isOwner)
@@ -149,7 +171,7 @@ private fun Home(store: Store, tick: Int, refresh: () -> Unit) {
                 TextButton({ ctx.startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_SET_NEW_PASSWORD)) }) { Text("Change screen lock") }
             }
         }
-        store.policyErrors.forEach { Text(it, color = Color(0xFFB3401F), style = MaterialTheme.typography.bodySmall) }
+        store.policyErrors.forEach { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -170,7 +192,7 @@ private fun Login(store: Store, tick: Int, refresh: () -> Unit) {
             refresh()
         }
     }
-    Section("Employee") {
+    Section("Employee sign-in") {
         val name = remember(tick, busy) { store.signedIn }
         if (name != null) {
             Line("Signed in", name)
@@ -179,7 +201,7 @@ private fun Login(store: Store, tick: Int, refresh: () -> Unit) {
             OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Employee code") }, singleLine = true)
             OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), label = { Text("PIN") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-            Button(enabled = !busy && code.isNotBlank() && pin.length >= 6, onClick = { call { SyncEngine.login(ctx, code, pin) } }) { Text("Sign in") }
+            MainButton("Sign in", !busy && code.isNotBlank() && pin.length >= 6) { call { SyncEngine.login(ctx, code, pin) } }
         }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
     }

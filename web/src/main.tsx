@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, Radar, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
 import '@fontsource-variable/public-sans'
 import './index.css'
@@ -18,23 +18,25 @@ import { Alerts, AuditLog, Commands } from './pages/Logs'
 import Reports from './pages/Reports'
 import SettingsPage from './pages/SettingsPage'
 
+const base = import.meta.env.BASE_URL
 const nav = [
-  ['/', 'Overview', LayoutDashboard], ['/devices', 'Tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/areas', 'Areas', Radar], ['/employees', 'Employees', Users], ['/policies', 'Policies', ShieldCheck],
-  ['/commands', 'Commands', Send], ['/alerts', 'Alerts', Bell], ['/reports', 'Reports', FileDown], ['/audit', 'Audit log', History], ['/settings', 'Settings', Gear],
+  ['Tablets', [['/', 'Overview', LayoutDashboard], ['/devices', 'All tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/areas', 'Areas', Radar], ['/employees', 'Employees', Users]]],
+  ['Control', [['/policies', 'Policies', ShieldCheck], ['/commands', 'Commands', Send], ['/alerts', 'Alerts', Bell]]],
+  ['Records', [['/reports', 'Reports', FileDown], ['/audit', 'Audit log', History], ['/settings', 'Settings', Gear]]],
 ] as const
 
 function Shell({ me, out }: { me: Profile; out: () => void }) {
   const [open, setOpen] = useState(false), at = useLocation()
   const alerts = useList<{ id: number }>('alerts', { isNull: 'resolved_at' }).data?.length ?? 0
   useEffect(() => { setOpen(false); scrollTo(0, 0) }, [at.pathname])
-  return <div className="min-h-dvh lg:pl-56">
-    <aside className={`fixed inset-y-0 left-0 z-30 flex w-56 flex-col overflow-y-auto bg-side text-white transition-transform lg:visible lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'}`}>
-      <div className="flex items-center gap-2.5 px-5 py-5 text-lg font-semibold"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" className="size-7" />DeviceGuard</div>
-      <nav className="flex-1 px-2.5">{nav.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `mb-0.5 flex min-h-10 items-center gap-3 rounded-md px-3 ${isActive ? 'bg-white/14 font-medium' : 'text-white/80 hover:bg-white/8'}`}><Icon size={18} />{label}{to === '/alerts' && alerts > 0 && <span className="ml-auto rounded bg-[#e9b7a6] px-1.5 text-sm font-semibold text-side">{alerts}</span>}</NavLink>)}</nav>
-      <div className="px-5 py-4 text-sm text-white/75"><p className="truncate">{me.full_name || me.email}</p>{!isDemo && <button className="mt-1 flex min-h-10 items-center gap-2 hover:text-white" onClick={out}><LogOut size={16} />Sign out</button>}<p className="mt-2">Made by Arjun Ahirwar</p></div>
+  return <div className="min-h-dvh lg:pl-60">
+    <aside className={`fixed inset-y-0 left-0 z-30 flex w-60 flex-col overflow-y-auto border-r border-line bg-white transition-transform lg:visible lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'}`}>
+      <Link to="/" className="flex items-center gap-2.5 px-5 pt-5 pb-6 text-xl font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-8" />DeviceGuard</Link>
+      <nav className="flex-1 pr-4">{nav.map(([group, links]) => <div key={group} className="mb-5"><h2 className="mb-1 px-5 text-sm text-mute">{group}</h2>{links.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-r-full pr-3 pl-5 ${isActive ? 'bg-brand font-semibold text-white' : 'hover:bg-brand-soft'}`}><Icon size={18} strokeWidth={1.9} />{label}{to === '/alerts' && alerts > 0 && <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-amber px-1.5 text-sm font-bold text-ink tabular-nums">{alerts}</span>}</NavLink>)}</div>)}</nav>
+      <div className="border-t border-line px-5 py-4 text-sm"><p className="truncate font-medium">{me.full_name || me.email}</p><p className="text-mute">{{ super_admin: 'Super admin', admin: 'Admin', viewer: 'Viewer', pending: '' }[me.role]}</p>{!isDemo && <button className="mt-1 flex min-h-10 items-center gap-2 text-brand hover:underline" onClick={out}><LogOut size={16} />Sign out</button>}<p className="mt-2 text-mute">Made by Arjun Ahirwar</p></div>
     </aside>
     {open && <button aria-label="Close menu" className="fixed inset-0 z-20 bg-ink/50 lg:hidden" onClick={() => setOpen(false)} />}
-    <header className="sticky top-0 z-10 flex items-center gap-2 bg-side px-2 py-1.5 text-white lg:hidden"><button className="grid size-10 place-items-center" aria-label="Open menu" onClick={() => setOpen(true)}><Menu /></button><span className="font-semibold">DeviceGuard</span></header>
+    <header className="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-white px-2 py-1.5 lg:hidden"><button className="grid size-10 place-items-center rounded-md" aria-label="Open menu" onClick={() => setOpen(true)}><Menu /></button><Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-6" />DeviceGuard</Link>{alerts > 0 && <Link to="/alerts" className="mr-1 ml-auto flex min-h-10 items-center gap-1.5 px-2 font-medium"><Bell size={18} /><span className="rounded-full bg-amber px-2 text-sm font-bold tabular-nums">{alerts}</span><span className="sr-only">open alerts</span></Link>}</header>
     {isDemo && <p className="bg-warn-soft px-4 py-2 text-center text-sm text-warn">Demo mode with sample data. Add your Supabase URL and key to use real tablets.</p>}
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><Routes>
       <Route path="/" element={<Overview />} /><Route path="/devices" element={<Devices />} /><Route path="/devices/:id" element={<DevicePage />} /><Route path="/map" element={<MapPage />} />
@@ -47,10 +49,15 @@ function Shell({ me, out }: { me: Profile; out: () => void }) {
 function Login({ done }: { done: () => void }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await db.signIn(email.trim(), password); done() } catch (x) { setError(explain(x)) } setBusy(false) }
-  return <main className="grid min-h-dvh place-items-center bg-side p-4"><form onSubmit={go} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6"><div className="flex items-center gap-3"><img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" className="size-9" /><h1 className="text-xl font-semibold">Sign in to DeviceGuard</h1></div>
-    <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></Field>
-    <Field label="Password"><input className="field" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
-    {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form></main>
+  return <main className="grid min-h-dvh bg-white lg:grid-cols-[1.1fr_1fr]">
+    <div className="relative flex min-h-44 flex-col justify-end overflow-hidden bg-side p-6 text-white lg:p-12">
+      <svg viewBox="5 6 52 52" aria-hidden="true" className="absolute -top-6 -right-10 h-60 lg:-top-[6%] lg:-right-[12%] lg:h-[112%]"><rect x="9" y="6" width="12" height="52" rx="4" fill="#0b5d57" /><path d="M27 10.5a21.5 21.5 0 0 1 0 43" fill="none" stroke="#0b5d57" strokeWidth="9" /><path d="M27 23.5a8.500 8.500 0 0 1 0 17Z" fill="#f2a33a" /></svg>
+      <p className="relative max-w-md text-2xl leading-tight font-bold tracking-tight lg:text-5xl">Know where every tablet is.</p>
+    </div>
+    <div className="flex items-start justify-center p-6 lg:items-center"><form onSubmit={go} className="w-full max-w-sm space-y-5"><div className="flex items-center gap-2.5 text-xl font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-8" />DeviceGuard</div><h1 className="text-3xl font-bold">Sign in</h1>
+      <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></Field>
+      <Field label="Password"><input className="field" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
+      {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main min-h-11 w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form></div></main>
 }
 
 function App() {

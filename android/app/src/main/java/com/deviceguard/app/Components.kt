@@ -68,7 +68,12 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (Store(context).enrolled) {
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED) Queue.get(context).addEvent("boot")
-                else Queue.get(context).addEvent("app_updated", BuildConfig.VERSION_NAME)
+                else {
+                    Queue.get(context).addEvent("app_updated", BuildConfig.VERSION_NAME)
+                    val store = Store(context)
+                    store.updateCommand?.let { Queue.get(context).addResult(it, true, "Now on ${BuildConfig.VERSION_NAME}") }
+                    store.updateCommand = null
+                }
             }
             LostMode(context).refresh()
             Agent.start(context)

@@ -161,6 +161,9 @@ class PolicyManager(private val ctx: Context) {
         )) dpm.setPermissionGrantState(admin, ctx.packageName, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
     }
 
+    /** "Block new app installs" also stops DeviceGuard itself; the next policy pass switches it on again. */
+    fun allowOwnUpdate() { if (isOwner) dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS) else error("DeviceGuard is not Device Owner on this tablet") }
+
     /** Lost mode may pin its own screen: no home, no recent apps, no notifications. */
     fun allowPinning() { if (isOwner) { dpm.setLockTaskPackages(admin, arrayOf(ctx.packageName)); dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE) } }
 

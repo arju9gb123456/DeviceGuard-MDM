@@ -46,7 +46,7 @@ export const Field = ({ label, hint, children }: { label: string; hint?: string;
 export const Check = ({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) =>
   <label className="flex gap-3 py-2"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand" checked={value} disabled={disabled} onChange={e => onChange(e.target.checked)} /><span><span className="font-medium">{label}</span>{hint && <span className="block text-sm text-mute">{hint}</span>}</span></label>
 
-export const Head = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-semibold">{title}</h1>{sub && <p className="mt-1 text-mute">{sub}</p>}</div><div className="flex flex-wrap gap-2">{children}</div></div>
+export const Head = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-3xl font-bold">{title}</h1>{sub && <p className="mt-1 text-mute">{sub}</p>}</div><div className="flex flex-wrap gap-2">{children}</div></div>
 export const Empty = ({ children }: { children: ReactNode }) => <div className="px-5 py-10 text-center text-mute">{children}</div>
 export function Loaded<T>({ q, empty, children }: { q: { data: T[] | null; error: string }; empty: ReactNode; children: (d: T[]) => ReactNode }) {
   return <>{q.error && <p role="alert" className="border-b border-line bg-bad-soft px-4 py-3 text-bad">{q.error}{q.data && ' Showing the last loaded data.'}</p>}{q.data ? (q.data.length ? children(q.data) : <Empty>{empty}</Empty>) : !q.error && <Empty>Loading...</Empty>}</>
@@ -63,6 +63,12 @@ export function PolicyTag({ d }: { d: Device }) {
 }
 export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
 
+/** A tablet drawn as one: the level is its battery, the colour its state, the amber dot an open alert. */
+export function Slab({ d, big }: { d: Device; big?: boolean }) {
+  const on = d.online, lost = !!d.lost_since, off = d.enrollment_state !== 'active'
+  const [frame, fill] = lost ? ['border-bad', 'bg-bad'] : off ? ['border-dashed border-[#b3bfba]', ''] : on ? ['border-brand', 'bg-brand'] : ['border-[#8a9691]', 'bg-[#b9c3bf]']
+  return <span aria-hidden="true" className={`relative block shrink-0 border-2 bg-white p-[3px] ${frame} ${big ? 'h-24 w-[70px] rounded-[9px]' : 'h-[68px] w-[50px] rounded-[7px]'}`}><span className="flex h-full items-end overflow-hidden rounded-[3px]">{!off && <span className={`w-full ${fill}`} style={{ height: `${Math.max(4, d.battery ?? 0)}%` }} />}</span>{d.open_alerts > 0 && <span className="absolute -top-1.5 -right-1.5 size-4 rounded-full border-2 border-white bg-amber" />}</span>
+}
 export const LiveTag = ({ d }: { d: Device }) => d.lost_since ? <Tag tone="bad">Lost mode</Tag> : d.live_now ? <Tag tone="good">Live</Tag> : null
 
 export const time = (t: string | null) => t ? new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'
@@ -72,7 +78,7 @@ export function since(t: string | null) {
   const s = Math.max(0, Math.round((Date.now() - +new Date(t)) / 1000))
   return s < 10 ? 'Just now' : s < 60 ? `${s} sec ago` : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`
 }
-export const commandNames: Record<string, string> = { sync: 'Sync now', lock: 'Lock screen', ring: 'Ring', message: 'Message', reboot: 'Restart', clear_restrictions: 'Clear all rules', release: 'Remove device control' }
+export const commandNames: Record<string, string> = { sync: 'Sync now', lock: 'Lock screen', ring: 'Ring', message: 'Message', reboot: 'Restart', clear_restrictions: 'Clear all rules', release: 'Remove device control', update: 'Update app' }
 const actionNames: Record<string, string> = {
   'devices.insert': 'Added tablet', 'devices.update': 'Changed tablet', 'devices.delete': 'Deleted tablet', 'employees.insert': 'Added employee', 'employees.update': 'Changed employee', 'employees.delete': 'Deleted employee',
   'device_policies.insert': 'Created policy', 'device_policies.update': 'Changed policy', 'device_policies.delete': 'Deleted policy', 'profiles.update': 'Changed user role', 'settings.update': 'Changed settings', 'device.enrolled': 'Tablet enrolled',

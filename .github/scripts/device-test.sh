@@ -27,7 +27,18 @@ adb shell am start -W -n com.deviceguard.app/.MainActivity
 sleep 12
 adb exec-out screencap -p > screen.png
 adb shell pidof com.deviceguard.app || { echo "App is not running"; adb logcat -d -s AndroidRuntime:E; exit 1; }
-adb shell am instrument -w com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
+adb shell am instrument -w -e class com.deviceguard.app.DeviceOwnerTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d > logcat.txt
 grep DGTest logcat.txt || true
 grep -q "^OK (" result.txt || { grep -A30 "FATAL EXCEPTION" logcat.txt || true; exit 1; }
+
+# The app updates itself: no taps, still Device Owner afterwards
+adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
+adb push next.apk /data/local/tmp/next.apk && adb shell chmod 644 /data/local/tmp/next.apk
+adb logcat -c
+adb shell am instrument -w -e class com.deviceguard.app.UpdateTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner || true
+sleep 10
+adb shell dumpsys package com.deviceguard.app | grep versionName | tee version.txt
+adb shell dpm list-owners | tee owners.txt
+grep -q "1.0.9999" version.txt && grep -q "com.deviceguard.app" owners.txt || { adb logcat -d | grep -iE "PackageInstaller|INSTALL_FAILED|FATAL|deviceguard" | tail -40; echo "The app did not update itself"; exit 1; }
+echo "SELF-UPDATE OK"

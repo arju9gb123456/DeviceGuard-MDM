@@ -86,7 +86,7 @@ class LostActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             BackHandler { }
-            MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color(0xFF7A2413), contentColor = Color.White) { Screen() } }
+            GuardTheme { Surface(Modifier.fillMaxSize(), color = Color(0xFF7A2413), contentColor = Color.White) { Screen() } }
         }
     }
 
@@ -113,7 +113,8 @@ class LostActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
-            Text(texts.first, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+            Mark(white = true, Modifier.size(72.dp))
+            Text(texts.first, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
             Text(texts.second, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             texts.third?.let {
                 Text("Please call", style = MaterialTheme.typography.titleLarge)

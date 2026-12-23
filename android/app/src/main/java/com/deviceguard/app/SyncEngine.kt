@@ -118,6 +118,13 @@ class SyncEngine(private val ctx: Context) {
                     queue.addResult(id, true, "Shown") // becomes "Read" when the employee confirms it
                     return
                 }
+                "update" -> {
+                    if (store.updateCommand == id && System.currentTimeMillis() - store.updateStarted < 600_000) return // still installing
+                    requireOwner()
+                    val nothing = Updater(ctx).update(id) ?: return // reported after the restart
+                    queue.addResult(id, true, nothing)
+                    return
+                }
                 "clear_restrictions" -> { requireOwner(); policy.clearRestrictions() }
                 "reboot" -> {
                     requireOwner()

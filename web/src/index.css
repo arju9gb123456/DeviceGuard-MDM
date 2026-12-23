@@ -1,21 +1,23 @@
 @import "tailwindcss";
 @theme {
   --font-sans: "Public Sans Variable", system-ui, sans-serif;
-  --color-ink: #14211f; --color-mute: #5c6966; --color-line: #dde2de; --color-paper: #f5f6f3;
-  --color-brand: #0b5d57; --color-brand-soft: #e3efec; --color-side: #12312e;
+  --color-ink: #14211f; --color-mute: #5c6966; --color-line: #dde2de; --color-paper: #eef1ef; --color-amber: #f2a33a;
+  --color-brand: #0b5d57; --color-brand-soft: #e3efec; --color-side: #0c3330;
   --color-bad: #a83a1c; --color-bad-soft: #f8e8e2; --color-warn: #86590a; --color-warn-soft: #f8efd9;
 }
 body { background: var(--color-paper); color: var(--color-ink); font-size: 15px; }
 button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 @layer components {
-  .field { @apply w-full min-h-10 rounded-md border border-[#bcc6c1] bg-white px-3 py-2 text-ink disabled:bg-paper disabled:text-mute; }
-  .btn { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[#bcc6c1] bg-white px-3.5 font-medium whitespace-nowrap hover:bg-paper disabled:opacity-50; }
-  .btn-main { @apply border-brand bg-brand text-white hover:bg-[#094b46]; }
+  .field { @apply w-full min-h-10 rounded-[5px] border border-[#b3bfba] bg-white px-3 py-2 text-ink disabled:bg-paper disabled:text-mute; }
+  .btn { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[5px] border border-[#b3bfba] bg-white px-3.5 font-medium whitespace-nowrap hover:bg-paper disabled:opacity-50; }
+  /* The D of the logo: straight on the left, round on the right. Only the main action and the open page wear it. */
+  .btn-main { @apply rounded-r-full border-brand bg-brand pr-5 text-white hover:bg-[#094b46]; }
   .btn-bad { @apply border-[#dcb3a5] text-bad hover:bg-bad-soft; }
-  .card { @apply rounded-lg border border-line bg-white; }
+  .card { @apply rounded-[6px] border border-line bg-white; }
+  h1 { @apply tracking-tight; }
   .tbl { @apply w-full text-left; }
-  .tbl th { @apply border-b border-line px-4 py-2.5 text-sm font-medium whitespace-nowrap text-mute; }
+  .tbl th { @apply border-b border-line bg-[#f7f9f8] px-4 py-2.5 text-sm font-medium whitespace-nowrap text-mute; }
   .tbl td { @apply border-b border-line px-4 py-3 align-top; }
   .tbl tr:last-child td { @apply border-b-0; }
 }

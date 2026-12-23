@@ -91,4 +91,7 @@ function supabaseBackend(): Backend {
     async signOut() { await sb.auth.signOut() },
   }
 }
+/** The app version published with this panel, or null when there is none. */
+export const latestApp: Promise<{ code: number; name: string } | null> = fetch(import.meta.env.BASE_URL + 'app/version.json').then(r => r.ok ? r.json() : null).catch(() => null)
+export const isOlder = (v: string | null, code?: number) => !!v && !!code && +v.split('.').pop()! < code
 export const db: Backend = isDemo ? demo : supabaseBackend()

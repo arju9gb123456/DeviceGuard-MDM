@@ -29,15 +29,17 @@ class MessageActivity : ComponentActivity() {
         load()
         setContent {
             BackHandler { }
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize(), color = Color(0xFF0B5D57), contentColor = Color.White) {
+            GuardTheme {
+                Surface(Modifier.fillMaxSize(), color = BrandDark, contentColor = Color.White) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Mark(white = true, Modifier.size(56.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text("Message from admin", style = MaterialTheme.typography.titleLarge)
                         Column(Modifier.weight(1f).widthIn(max = 720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
                             texts.forEach { Text(it, Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.displaySmall) }
                         }
                         Button(::confirm, Modifier.heightIn(min = 64.dp).widthIn(min = 280.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0B5D57))) {
+                            shape = DShape, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0B5D57))) {
                             Text("OK, I have read this", style = MaterialTheme.typography.titleLarge)
                         }
                     }
