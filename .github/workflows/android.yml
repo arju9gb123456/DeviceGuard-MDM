@@ -17,5 +17,11 @@ jobs:
           if [ -n "$KEY" ]; then mkdir -p keys && echo "$KEY" | base64 -d > keys/debug.jks
           else echo "::warning::DEBUG_KEYSTORE_B64 is not set. This APK is fine for a compile check, but do not make it Device Owner: later builds could not update it."; fi
       - run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+      - name: Check the signature
+        env: { HAS_KEY: "${{ secrets.DEBUG_KEYSTORE_B64 != '' }}" }
+        run: |
+          GOT=$("$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -m1 'SHA-256' | awk '{print $NF}')
+          echo "Key secret set: $HAS_KEY, signer: $GOT"
+          if [ "$HAS_KEY" = true ] && [ "$GOT" != "4b676298ff81212a90d656d4837ebba48dac82a796373bc2dd5ce44b08a8fe12" ]; then echo "::error::The APK is signed with a different key"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with: { name: DeviceGuard-apk, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
