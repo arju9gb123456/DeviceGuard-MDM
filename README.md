@@ -102,6 +102,8 @@ Production ke liye apni release key banao (`RELEASE_KEYSTORE`, `RELEASE_STORE_PA
 
 - Tablet awake ho to command ~1 min mein pahunchti hai, sleep mein der lagti hai. Push (FCM) abhi nahi hai.
 - Location Android ke hisaab se late ho sakti hai. Band ya offline tablet ki sirf last location dikhti hai.
+- Area se bahar jane ka alert internet par depend karta hai. Wi-Fi wala tablet bahar offline ho jata hai, tab "Offline" alert hi signal hai.
+- Phone alerts ntfy.sh se jate hain: sirf tablet ka naam aur problem, coordinates nahi.
 - Email alerts, admin MFA aur panel se app install karwana abhi nahi hai.
 - Naye tablets ka QR enrollment code app mein hai, par QR banane ka tool nahi hai aur ye test nahi hua.
 - Employees ko likhit mein batao ki tablet manage hota hai aur location kab li jati hai.
