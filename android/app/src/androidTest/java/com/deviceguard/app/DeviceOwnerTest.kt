@@ -84,6 +84,18 @@ class DeviceOwnerTest {
             assertTrue(r, um.hasUserRestriction(r))
         assertTrue(dpm.isUninstallBlocked(admin, ctx.packageName))
 
+        // Nobody can remove, disable, stop or empty DeviceGuard, not even with commands stronger than the Settings app
+        val me = ctx.packageName
+        for (cmd in listOf("pm uninstall --user 0 $me", "pm uninstall $me", "pm disable-user --user 0 $me", "pm clear $me"))
+            android.util.Log.i("DGTest", "$cmd -> ${shell(cmd).trim()}")
+        val info = ctx.packageManager.getApplicationInfo(me, 0)
+        assertTrue("still installed and enabled", info.enabled)
+        assertEquals("data still there", "s3cret", store.secret)
+        assertTrue("force stop and clear data are off in Settings", me in dpm.getUserControlDisabledPackages(admin))
+        assertTrue(um.hasUserRestriction(UserManager.DISALLOW_SAFE_BOOT))
+        assertEquals("the location permission cannot be taken away", DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            dpm.getPermissionGrantState(admin, me, Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+
         // Wi-Fi and location: the user cannot switch them off, and if they are off the next sync turns them on
         for (r in listOf(UserManager.DISALLOW_CONFIG_LOCATION, UserManager.DISALLOW_AIRPLANE_MODE, UserManager.DISALLOW_CHANGE_WIFI_STATE)) assertTrue(r, um.hasUserRestriction(r))
         val gps = ctx.getSystemService(android.location.LocationManager::class.java)

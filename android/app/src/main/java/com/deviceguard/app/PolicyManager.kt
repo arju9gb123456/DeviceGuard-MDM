@@ -60,9 +60,9 @@ class PolicyManager(private val ctx: Context) {
         rule("Unknown sources") { restrict(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, p.optBoolean("block_unknown_sources")) }
         rule("Factory reset") {
             restrict(UserManager.DISALLOW_FACTORY_RESET, p.optBoolean("block_factory_reset"))
-            // Safe mode and extra users would be ways around app blocking
+            // Safe mode starts the tablet without DeviceGuard running, so it is always off under device control
             val blocking = p.optString("app_mode") == "allowlist" || p.optJSONArray("packages").toList().isNotEmpty()
-            restrict(UserManager.DISALLOW_SAFE_BOOT, blocking || p.optBoolean("block_factory_reset"))
+            restrict(UserManager.DISALLOW_SAFE_BOOT, true)
             restrict(UserManager.DISALLOW_ADD_USER, blocking)
         }
         rule("USB transfer") { restrict(UserManager.DISALLOW_USB_FILE_TRANSFER, p.optBoolean("block_usb_transfer")) }
@@ -80,6 +80,7 @@ class PolicyManager(private val ctx: Context) {
         rule("Protect DeviceGuard") {
             dpm.setUninstallBlocked(admin, ctx.packageName, true)
             dpm.setUserControlDisabledPackages(admin, listOf(ctx.packageName))
+            if (Build.VERSION.SDK_INT >= 33) dpm.setPermissionGrantState(admin, ctx.packageName, android.Manifest.permission.POST_NOTIFICATIONS, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
         }
         if (store.consent) {
             rule("Location permission") { grantPermissions() }
