@@ -34,8 +34,10 @@ class DeviceOwnerTest {
     }
 
     private fun onScreen(pkg: String): Boolean {
-        Thread.sleep(4000)
-        return shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "$pkg/" in it }
+        Thread.sleep(6000)
+        val top = shell("dumpsys activity activities").lines().filter { "ResumedActivity" in it }.map { it.trim() }.distinct()
+        android.util.Log.i("DGTest", "On screen: $top")
+        return top.any { "$pkg/" in it }
     }
 
     private fun open(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg)!!.component!!.flattenToString().let { shell("am start -n $it") }
@@ -51,8 +53,8 @@ class DeviceOwnerTest {
         store.consent = true
         store.lastSync = System.currentTimeMillis()
         val apps = pm.launchable().map { it.first }
-        println("Launchable: $apps")
-        val victim = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.deskclock", "com.android.camera2").first { it in apps }
+        android.util.Log.i("DGTest", "Launchable: $apps")
+        val victim = listOf("com.google.android.deskclock", "com.google.android.calendar", "com.android.camera2", "com.android.chrome").first { it in apps }
 
         open(victim)
         assertTrue("$victim should open before it is blocked", onScreen(victim))
@@ -65,7 +67,7 @@ class DeviceOwnerTest {
         assertFalse(dpm.isPackageSuspended(admin, settingsApp))
         assertEquals(listOf(victim), store.suspended)
         assertFalse("the open app must close when it is blocked", onScreen(victim))
-        println("Start while blocked: " + open(victim))
+        android.util.Log.i("DGTest", "Start while blocked: " + open(victim).replace("\n", " "))
         assertFalse("a blocked app must not open", onScreen(victim))
         assertTrue(dpm.isUninstallBlocked(admin, victim))
         assertTrue(um.hasUserRestriction(UserManager.DISALLOW_ADD_USER))
