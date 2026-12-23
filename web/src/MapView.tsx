@@ -47,11 +47,12 @@ function OpenMap({ pins, path, onPick, onMapClick, areas = none, className = box
     if (path && path.length > 1) L.polyline(path, { color: '#0b5d57', weight: 3, opacity: 0.6 }).addTo(layer.current)
     for (const p of pins) {
       if (p.radius) L.circle([p.lat, p.lng], { radius: p.radius, color: colour(p), weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layer.current)
-      const m = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: colour(p), fillOpacity: 1 }).bindTooltip(node(p), { permanent: pins.length <= 12, direction: 'top', offset: [0, -8] }).addTo(layer.current)
+      const m = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: colour(p), fillOpacity: 1 }).bindTooltip(node(p), { permanent: pins.length <= 4, direction: 'top', offset: [0, -8] }).addTo(layer.current)
       m.on('click', () => pick.current?.(p.id))
     }
     const edges = areas.flatMap(a => { const b = L.latLng(a.lat, a.lng).toBounds(a.radius_m * 2); return [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] as [number, number][] })
-    const all = [...pins.map(p => [p.lat, p.lng] as [number, number]), ...(path ?? []), ...edges], sig = setOf(pins, path, areas)
+    const placing = !!click.current && areas.length > 0 // choosing an area: show the area, not every tablet
+    const all = placing ? edges : [...pins.map(p => [p.lat, p.lng] as [number, number]), ...(path ?? []), ...edges], sig = placing ? String(edges) : setOf(pins, path, areas)
     if (all.length && fitted.current !== sig) { map.current.fitBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 18 }); fitted.current = sig }
   }, [pins, path, areas])
   return <div ref={el} className={className} />
