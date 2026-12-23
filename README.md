@@ -13,10 +13,12 @@ Company ke Samsung tablets ko track aur manage karne ka system. Made by Arjun Ah
 ## 1. Supabase (15 min)
 
 1. Naya project banao. Dusre projects ke database mein ye SQL mat chalana.
-2. SQL Editor mein `supabase/migrations/` ki teeno files **number ke order mein** chalao.
+2. SQL Editor mein `supabase/migrations/` ki saari files **number ke order mein** chalao.
    Teesri file `pg_cron` use karti hai. Error aaye to Database > Extensions mein `pg_cron` on karke dobara chalao.
    `supabase/tests/` wali files Supabase par mat chalana.
-3. Authentication > Users mein **sabse pehle apna user** banao. Pehla user apne aap super admin banta hai.
+3. Authentication > Users mein apna user banao, phir SQL Editor mein chalao:
+   `update public.profiles set role='super_admin' where email='TUMHARA_EMAIL';`
+   Har naya user "pending" hota hai. Baaki logon ko role panel ke Settings se do.
 4. Authentication settings mein public sign-up band kar do.
 5. Project URL aur **publishable (anon) key** copy karo. Secret/service_role key kahin mat daalna.
 
@@ -25,22 +27,21 @@ Company ke Samsung tablets ko track aur manage karne ka system. Made by Arjun Ah
 ```
 cd web
 npm install
-cp .env.example .env.local     # URL aur key bharo
 npm run dev
 ```
 
-Khali `.env.local` ke saath panel demo data dikhata hai.
+Server ka URL aur publishable key `web/.env` mein hai. Demo data dekhna ho to `.env.local` mein dono values khali rakho.
 
-Vercel: Root Directory `web` rakho aur `.env.example` wale variables add karo.
+Vercel: Root Directory `web` rakho.
 Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak restrict karo aur billing alert lagao. Bina key ke OpenStreetMap chalta hai.
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
 ## 3. APK banana
 
-**GitHub se:** repo > Settings > Secrets and variables > Actions mein `SUPABASE_URL`, `SUPABASE_KEY` aur `DEBUG_KEYSTORE_B64` daalo (Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.jks"))`, Linux: `base64 -w0 debug.jks`; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.
+**GitHub se:** repo > Settings > Secrets and variables > Actions mein `DEBUG_KEYSTORE_B64` daalo (Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.jks"))`, Linux: `base64 -w0 debug.jks`; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.
 
-**Android Studio se:** `android/` folder kholo, `local.properties.example` ki do lines `local.properties` mein daalo, `debug.jks` ko `android/keys/` mein rakho, Build > Build APK.
+**Android Studio se:** `android/` folder kholo, `debug.jks` ko `android/keys/` mein rakho, Build > Build APK.
 
 ## 4. Tablet setup, bina factory reset
 

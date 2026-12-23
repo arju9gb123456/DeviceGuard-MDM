@@ -17,8 +17,5 @@ jobs:
           if [ -n "$KEY" ]; then mkdir -p keys && echo "$KEY" | base64 -d > keys/debug.jks
           else echo "::warning::DEBUG_KEYSTORE_B64 is not set. This APK is fine for a compile check, but do not make it Device Owner: later builds could not update it."; fi
       - run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
       - uses: actions/upload-artifact@v4
         with: { name: DeviceGuard-apk, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }

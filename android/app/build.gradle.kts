@@ -6,7 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+val local = Properties().apply {
+    rootProject.file("server.properties").inputStream().use { load(it) }
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
 fun conf(name: String): String = System.getenv(name)?.takeIf { it.isNotBlank() } ?: local.getProperty(name, "")
 
 android {

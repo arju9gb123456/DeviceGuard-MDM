@@ -4,7 +4,7 @@ begin execute q; raise exception 'TEST FAIL: should have failed: %', q;
 exception when others then if sqlerrm not like '%'||want||'%' then raise exception 'TEST FAIL [%] got: %', q, sqlerrm; end if; end $$;
 create temp table v(k text primary key, val text); grant all on v to anon, authenticated;
 insert into auth.users(id,email) values ('00000000-0000-0000-0000-000000000001','boss@x.in'),('00000000-0000-0000-0000-000000000002','view@x.in'),('00000000-0000-0000-0000-000000000003','new@x.in');
-do $$ begin assert (select array_agg(role order by email) from profiles)=array['super_admin','pending','pending'];  end $$;
+do $$ begin assert (select array_agg(role order by email) from profiles)=array['pending','pending','pending']; update profiles set role='super_admin' where email='boss@x.in';  end $$;
 update settings set work_hours_only=false;
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
 select set_user_role('00000000-0000-0000-0000-000000000002','viewer');
