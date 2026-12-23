@@ -27,7 +27,18 @@ class DeviceOwnerTest {
         .put("id", "11111111-1111-1111-1111-111111111111").put("version", version).put("app_mode", mode).put("packages", JSONArray(packages))
         .put("lock_wifi", strict).put("block_installs", strict).put("block_unknown_sources", true).put("block_factory_reset", strict)
         .put("block_usb_transfer", strict).put("block_date_time", strict).put("force_location", true)
-        .put("password_complexity", "none").put("max_lock_seconds", if (strict) 60 else 0)
+        .put("password_complexity", "none").put("blocked_sites", JSONArray(if (strict) listOf("youtube.com") else emptyList<String>())).put("max_lock_seconds", if (strict) 60 else 0)
+
+    private fun shell(cmd: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd).use {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText()
+    }
+
+    private fun onScreen(pkg: String): Boolean {
+        Thread.sleep(4000)
+        return shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "$pkg/" in it }
+    }
+
+    private fun open(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg)!!.component!!.flattenToString().let { shell("am start -n $it") }
 
     @Test
     fun applyClearAndRelease() {
@@ -43,6 +54,9 @@ class DeviceOwnerTest {
         println("Launchable: $apps")
         val victim = listOf("com.google.android.youtube", "com.android.chrome", "com.google.android.deskclock", "com.android.camera2").first { it in apps }
 
+        open(victim)
+        assertTrue("$victim should open before it is blocked", onScreen(victim))
+
         // Blocklist, with Settings listed on purpose: it must stay usable
         store.policy = policy(1, "blocklist", listOf(victim, settingsApp, "not.installed.app"), true)
         pm.apply()
@@ -50,6 +64,12 @@ class DeviceOwnerTest {
         assertTrue(dpm.isPackageSuspended(admin, victim))
         assertFalse(dpm.isPackageSuspended(admin, settingsApp))
         assertEquals(listOf(victim), store.suspended)
+        assertFalse("the open app must close when it is blocked", onScreen(victim))
+        println("Start while blocked: " + open(victim))
+        assertFalse("a blocked app must not open", onScreen(victim))
+        assertTrue(dpm.isUninstallBlocked(admin, victim))
+        assertTrue(um.hasUserRestriction(UserManager.DISALLOW_ADD_USER))
+        assertTrue(dpm.getApplicationRestrictions(admin, "com.android.chrome").getString("URLBlocklist")!!.contains("youtube.com"))
         for (r in listOf(UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_USB_FILE_TRANSFER))
             assertTrue(r, um.hasUserRestriction(r))
         assertTrue(dpm.isUninstallBlocked(admin, ctx.packageName))
@@ -77,6 +97,9 @@ class DeviceOwnerTest {
         pm.apply()
         assertEquals("released", store.policyState)
         blocked.forEach { assertFalse(it, dpm.isPackageSuspended(admin, it)) }
+        assertFalse(dpm.isUninstallBlocked(admin, victim))
+        open(victim)
+        assertTrue("$victim should open again", onScreen(victim))
         store.policy = policy(3, "blocklist", listOf(victim), true)
         pm.apply()
         assertTrue(dpm.isPackageSuspended(admin, victim))

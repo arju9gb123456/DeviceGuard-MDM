@@ -12,11 +12,13 @@ import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -27,9 +29,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 class AdminReceiver : DeviceAdminReceiver() {
@@ -88,6 +91,22 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 class AgentService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val events = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_PACKAGE_ADDED) scope.launch {
+                runCatching { PolicyManager(this@AgentService).apply() } // a blocked app that was just installed
+                Store(this@AgentService).lastApps = 0
+                wake.trySend(Unit)
+            } else wake.trySend(Unit)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(this, events, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, events, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -106,8 +125,8 @@ class AgentService : Service() {
         val power = getSystemService(PowerManager::class.java)
         while (true) {
             if (SyncEngine(this).run() == "device_revoked") { Agent.stop(this); return }
-            // In use: look for commands every minute. Idle: every 5 minutes, less in deep sleep.
-            delay(if (power.isInteractive) 60_000L else 300_000L)
+            // In use: look for changes every 20 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
+            withTimeoutOrNull(if (power.isInteractive) 20_000L else 300_000L) { wake.receive() }
         }
     }
 
@@ -120,5 +139,5 @@ class AgentService : Service() {
             .setOngoing(true).setContentIntent(open).build()
     }
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(events) }; scope.cancel(); super.onDestroy() }
 }

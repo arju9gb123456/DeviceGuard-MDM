@@ -17,7 +17,7 @@ export function Alerts() {
 }
 export function detail(d: Record<string, unknown>) {
   const show = (v: unknown) => v == null || v === '' ? 'none' : Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)
-  return Object.entries(d).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) => { const c = v as { from?: unknown; to?: unknown }, label = k.replaceAll('_', ' '); return c && typeof c === 'object' && 'to' in c ? `${label}: ${show(c.from)} → ${show(c.to)}` : k === 'name' ? show(v) : `${label}: ${show(v)}` }).join('; ')
+  return Object.entries(d).filter(([k, v]) => k !== 'block_rev' && v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) => { const c = v as { from?: unknown; to?: unknown }, label = k.replaceAll('_', ' '); return c && typeof c === 'object' && 'to' in c ? `${label}: ${show(c.from)} → ${show(c.to)}` : k === 'name' ? show(v) : `${label}: ${show(v)}` }).join('; ')
 }
 export function AuditLog() {
   const [dev, setDev] = useState(''), [day, setDay] = useState(''), n = useNames()

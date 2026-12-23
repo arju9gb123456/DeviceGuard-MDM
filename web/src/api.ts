@@ -11,11 +11,11 @@ export type Device = {
   network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; location_permission: boolean | null
   location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
   signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
-  online: boolean; open_alerts: number
+  online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]
 }
 export type Employee = { id: string; code: string; name: string; phone: string | null; department: string | null; active: boolean }
 export type Policy = {
-  id: string; name: string; is_default: boolean; version: number; app_mode: 'blocklist' | 'allowlist'; packages: string[]; lock_wifi: boolean
+  id: string; name: string; is_default: boolean; version: number; app_mode: 'blocklist' | 'allowlist'; packages: string[]; blocked_sites: string[]; lock_wifi: boolean
   block_installs: boolean; block_unknown_sources: boolean; block_factory_reset: boolean; block_usb_transfer: boolean; block_date_time: boolean
   force_location: boolean; password_complexity: 'none' | 'low' | 'medium' | 'high'; max_lock_seconds: number
 }

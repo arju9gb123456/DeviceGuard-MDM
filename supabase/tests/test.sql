@@ -20,11 +20,19 @@ select set_recovery_pin('rescue-2026');
 select pg_temp.fails($$update devices set enrollment_state='active'$$,'permission denied');
 select pg_temp.fails($$select * from device_credentials$$,'permission denied');
 select pg_temp.fails($$select raise_alert(null,'x','x')$$,'permission denied');
+do $$ declare d uuid := (select val::uuid from v where k='dev'); begin
+ perform set_app_block(d,'com.game.x',true); perform set_app_block(d,'com.google.android.youtube',false);
+ assert (select blocked_apps='{com.game.x}' and allowed_apps='{com.google.android.youtube}' and policy_target_version=3 from device_overview where id=d);
+ perform set_app_block(d,'com.google.android.youtube',true); assert (select allowed_apps='{}' and blocked_apps='{com.game.x}' from device_overview where id=d);
+ perform set_app_block(d,'com.google.android.youtube',false);
+end $$;
+select pg_temp.fails($$select set_app_block((select val::uuid from v where k='dev'),'x;y',true)$$,'bad_package');
 -- viewer / pending / anon
 set request.uid='00000000-0000-0000-0000-000000000002';
 do $$ declare n int; begin assert (select count(*) from devices)=2; update devices set name='hack'; get diagnostics n=row_count; assert n=0; end $$;
 select pg_temp.fails($$select send_command(array(select id from devices),'lock')$$,'not_allowed');
 select pg_temp.fails($$select set_user_role(auth.uid(),'super_admin')$$,'not_allowed');
+select pg_temp.fails($$select set_app_block((select val::uuid from v where k='dev'),'a.b',true)$$,'not_allowed');
 set request.uid='00000000-0000-0000-0000-000000000003';
 do $$ begin assert (select count(*) from devices)=0; assert (select count(*) from device_overview)=0; assert (select count(*) from profiles)=1; end $$;
 select pg_temp.fails($$select issue_enrollment_code((select val::uuid from v where k='dev'))$$,'not_allowed');
@@ -47,7 +55,7 @@ insert into v select 'sync',device_sync((select val::uuid from v where k='dev'),
   jsonb_build_object('lat',23.26,'lng',77.42,'accuracy',9,'recorded_at',now()),jsonb_build_object('lat',999,'lng',1,'recorded_at',now()),
   jsonb_build_object('lat',1,'lng',1,'recorded_at',now()+interval '1 day')),'[{"p":"a.b","n":"App"}]','[]');
 do $$ declare j jsonb; begin select val::jsonb into j from v where k='sync';
- assert jsonb_array_length(j->'commands')=1; assert j->'policy'->>'name'='Standard'; assert j->>'assigned_to'='Ravi'; assert j->'recovery'->>'hash' is not null; assert not (j->>'rotate')::boolean; end $$;
+ assert jsonb_array_length(j->'commands')=1; assert j->'policy'->>'name'='Standard'; assert j->>'assigned_to'='Ravi'; assert j->'policy'->'packages'='["com.game.x"]'::jsonb; assert (j->'policy'->>'version')::int=5; assert j->'recovery'->>'hash' is not null; assert not (j->>'rotate')::boolean; end $$;
 insert into v select 'sync2',device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),
  '{"battery":50,"location_permission":true,"location_enabled":true,"policy_state":"applied"}','[]',null,
  jsonb_build_array(jsonb_build_object('id',(select val::jsonb->'commands'->0->>'id' from v where k='sync'),'ok',true,'message','ok')));

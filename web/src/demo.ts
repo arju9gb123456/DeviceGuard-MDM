@@ -4,7 +4,7 @@ const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 const uid = () => crypto.randomUUID()
 const employees: Employee[] = ['Ravi Verma|Field Sales', 'Sana Khan|Field Sales', 'Imran Ali|Delivery', 'Neha Joshi|Accounts', 'Karan Mehta|Delivery', 'Pooja Sahu|Store']
   .map((s, i) => ({ id: 'e' + i, code: 'E0' + (i + 1), name: s.split('|')[0], department: s.split('|')[1], phone: null, active: true }))
-const base = { block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true }
+const base = { blocked_sites: [] as string[], block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true }
 const policies: Policy[] = [
   { id: 'p1', name: 'Standard', is_default: true, version: 4, app_mode: 'blocklist', packages: ['com.google.android.youtube', 'com.dts.freefireth'], lock_wifi: false, password_complexity: 'low', max_lock_seconds: 300, ...base },
   { id: 'p2', name: 'Delivery strict', is_default: false, version: 2, app_mode: 'allowlist', packages: ['com.whatsapp', 'com.google.android.apps.maps', 'com.android.chrome'], lock_wifi: true, password_complexity: 'medium', max_lock_seconds: 120, ...base, block_installs: true },
@@ -21,7 +21,7 @@ const devices: Raw[] = seen.map((s, i) => {
     battery: batt[i], charging: i === 4, network: active ? 'wifi' : null, free_storage_mb: active ? 61000 + i * 2100 : null, app_version: active ? '1.0.1' : null, is_device_owner: active && i !== 7,
     location_permission: active ? i !== 5 : null, location_enabled: active ? true : null, policy_version: active ? (i === 2 || i === 4 ? 2 : 4) : null, policy_state: !active ? 'unknown' : i === 7 ? 'not_device_owner' : i === 4 ? 'failed' : 'applied',
     policy_errors: i === 4 ? ['Screen lock: the user still has to set a stronger screen lock'] : [], signed_in_name: i < 3 ? employees[i].name : null, signed_in_at: null,
-    lat: active ? spots[i][0] : null, lng: active ? spots[i][1] : null, accuracy: 14, location_at: active ? ago(s + (i === 5 ? 1500 : 5)) : null,
+    lat: active ? spots[i][0] : null, lng: active ? spots[i][1] : null, accuracy: 14, blocked_apps: [], allowed_apps: [], location_at: active ? ago(s + (i === 5 ? 1500 : 5)) : null,
   }
 })
 const alerts: Alert[] = [
@@ -64,7 +64,7 @@ export const demo: Backend = {
   },
   async insert(t, row) {
     const id = uid()
-    raw(t).push({ id, ...(t === 'devices' ? { enrollment_state: 'pending', is_device_owner: false, policy_state: 'unknown', policy_errors: [], own_policy: null } : t === 'device_policies' ? { version: 1, is_default: false } : {}), ...fix(t, row) })
+    raw(t).push({ id, ...(t === 'devices' ? { enrollment_state: 'pending', is_device_owner: false, policy_state: 'unknown', policy_errors: [], own_policy: null, blocked_apps: [], allowed_apps: [] } : t === 'device_policies' ? { version: 1, is_default: false } : {}), ...fix(t, row) })
     log(t + '.insert', t === 'devices' ? id : null, { name: (row as { name?: string }).name }); return id
   },
   async update(t, ids, patch) {
@@ -77,6 +77,11 @@ export const demo: Backend = {
     else if (name === 'has_recovery_pin') out = pin
     else if (name === 'set_recovery_pin') { if (a.p_pin.length < 8) throw new Error('recovery_pin_min_8'); pin = true; log('recovery_pin.set') }
     else if (name === 'send_command') { const ok = devices.filter(d => a.p_devices.includes(d.id) && d.enrollment_state === 'active'); ok.forEach(d => { commands.unshift({ id: uid(), device_id: d.id, type: a.p_type, payload: a.p_payload ?? {}, status: 'pending', result: null, created_at: ago(0), finished_at: null }); log('command.' + a.p_type, d.id) }); out = ok.length }
+    else if (name === 'set_app_block') {
+      const d = devices.find(x => x.id === a.p_device)!, p = policies.find(x => x.id === d.own_policy) ?? policies.find(x => x.is_default)!, by = (p.app_mode === 'allowlist') !== p.packages.includes(a.p_package)
+      d.blocked_apps = d.blocked_apps!.filter(x => x !== a.p_package).concat(a.p_blocked && !by ? a.p_package : [])
+      d.allowed_apps = d.allowed_apps!.filter(x => x !== a.p_package).concat(by && !a.p_blocked ? a.p_package : []); log('devices.update', d.id, { name: d.name })
+    }
     else if (name === 'set_default_policy') policies.forEach(p => (p.is_default = p.id === a.p_policy))
     else if (name === 'resolve_alert_by_id') alerts.find(x => x.id === a.p_alert)!.resolved_at = ago(0)
     else if (name === 'revoke_device') devices.find(d => d.id === a.p_device)!.enrollment_state = 'revoked'

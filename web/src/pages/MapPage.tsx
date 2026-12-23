@@ -5,7 +5,7 @@ import MapView, { type Pin } from '../MapView'
 import { Head, Loaded, since, useList } from '../ui'
 
 const old = (d: Device) => !d.online || !d.location_at || Date.now() - +new Date(d.location_at) > 3600_000
-export const toPins = (ds: Device[]): Pin[] => ds.filter(d => d.lat != null && d.enrollment_state !== 'pending').map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, title: d.name, text: `${d.employee_name ?? 'Unassigned'}, ${since(d.location_at)}, within ${Math.round(d.accuracy ?? 0)} m`, stale: old(d) }))
+export const toPins = (ds: Device[]): Pin[] => ds.filter(d => d.lat != null && d.enrollment_state !== 'pending').map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, title: d.name, text: `${d.employee_name ?? 'Unassigned'}, ${since(d.location_at)}, within ${Math.round(d.accuracy ?? 0)} m`, stale: old(d), radius: d.accuracy ?? 0 }))
 
 export default function MapPage() {
   const q = useList<Device>('device_overview', { order: 'name' }), go = useNavigate(), [find, setFind] = useState('')

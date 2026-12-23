@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.UserManager
 import android.provider.Settings
 import android.provider.Telephony
@@ -24,8 +25,9 @@ class PolicyManager(private val ctx: Context) {
     private val managedRestrictions = listOf(
         UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS,
         UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, UserManager.DISALLOW_FACTORY_RESET,
-        UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_USB_FILE_TRANSFER, UserManager.DISALLOW_CONFIG_DATE_TIME,
+        UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_USB_FILE_TRANSFER, UserManager.DISALLOW_CONFIG_DATE_TIME, UserManager.DISALLOW_ADD_USER,
     )
+    private val managedBrowsers = listOf("com.android.chrome", "com.microsoft.emmx")
 
     /** Applies the saved policy. Each rule is independent: one failure does not stop the others. */
     @Synchronized
@@ -49,7 +51,10 @@ class PolicyManager(private val ctx: Context) {
         rule("Unknown sources") { restrict(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, p.optBoolean("block_unknown_sources")) }
         rule("Factory reset") {
             restrict(UserManager.DISALLOW_FACTORY_RESET, p.optBoolean("block_factory_reset"))
-            restrict(UserManager.DISALLOW_SAFE_BOOT, p.optBoolean("block_factory_reset"))
+            // Safe mode and extra users would be ways around app blocking
+            val blocking = p.optString("app_mode") == "allowlist" || p.optJSONArray("packages").toList().isNotEmpty()
+            restrict(UserManager.DISALLOW_SAFE_BOOT, blocking || p.optBoolean("block_factory_reset"))
+            restrict(UserManager.DISALLOW_ADD_USER, blocking)
         }
         rule("USB transfer") { restrict(UserManager.DISALLOW_USB_FILE_TRANSFER, p.optBoolean("block_usb_transfer")) }
         rule("Date and time") { restrict(UserManager.DISALLOW_CONFIG_DATE_TIME, p.optBoolean("block_date_time")) }
@@ -71,6 +76,7 @@ class PolicyManager(private val ctx: Context) {
             rule("Location permission") { grantPermissions() }
             if (p.optBoolean("force_location")) rule("Location on") { dpm.setLocationEnabled(admin, true) }
         }
+        rule("Websites") { blockSites(p.optJSONArray("blocked_sites").toList()) }
         rule("App blocking") { applyApps(p, errors) }
 
         store.policyErrors = errors
@@ -85,11 +91,19 @@ class PolicyManager(private val ctx: Context) {
         val target = (if (p.optString("app_mode") == "allowlist") installed - listed else installed.intersect(listed)) - safe
         val release = store.suspended.filter { it !in target && isInstalled(it) }
         if (release.isNotEmpty()) dpm.setPackagesSuspended(admin, release.toTypedArray(), false)
+        release.forEach { dpm.setUninstallBlocked(admin, it, false) }
         // Save before suspending, so a crash midway can never leave an app blocked without a record.
         store.suspended = (target + release).toList()
         val failed = if (target.isEmpty()) emptyList() else dpm.setPackagesSuspended(admin, target.toTypedArray(), true).toList()
         store.suspended = (target - failed.toSet()).toList()
+        // Removing and reinstalling a blocked app must not bring it back unblocked
+        store.suspended.forEach { dpm.setUninstallBlocked(admin, it, true) }
         if (failed.isNotEmpty()) errors.add("Android refused to block: ${failed.joinToString()}")
+    }
+
+    /** Chrome and Edge read this list themselves; other browsers have to be blocked as apps. */
+    private fun blockSites(sites: List<String>) = managedBrowsers.forEach { b ->
+        dpm.setApplicationRestrictions(admin, b, if (sites.isEmpty()) Bundle.EMPTY else Bundle().apply { putString("URLBlocklist", JSONArray(sites).toString()) })
     }
 
     /** Never blocked, whatever the policy says: without these the tablet could become unusable. */
@@ -141,10 +155,12 @@ class PolicyManager(private val ctx: Context) {
         step("apps") {
             val left = if (blocked.isEmpty()) emptyList() else dpm.setPackagesSuspended(admin, blocked.toTypedArray(), false).toList()
             store.suspended = left
+            blocked.forEach { dpm.setUninstallBlocked(admin, it, false) }
             if (left.isNotEmpty()) error("still blocked")
         }
         managedRestrictions.forEach { r -> step(r) { dpm.clearUserRestriction(admin, r) } }
         step("screen lock") { dpm.requiredPasswordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE }
+        step("websites") { blockSites(emptyList()) }
         step("auto lock") { dpm.setMaximumTimeToLock(admin, 0) }
         step("app control") { dpm.setUserControlDisabledPackages(admin, emptyList()) }
         step("uninstall") { dpm.setUninstallBlocked(admin, ctx.packageName, false) }
