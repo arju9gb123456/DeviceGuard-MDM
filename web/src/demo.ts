@@ -4,13 +4,13 @@ const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 const uid = () => crypto.randomUUID()
 const employees: Employee[] = ['Ravi Verma|Field Sales', 'Sana Khan|Field Sales', 'Imran Ali|Delivery', 'Neha Joshi|Accounts', 'Karan Mehta|Delivery', 'Pooja Sahu|Store']
   .map((s, i) => ({ id: 'e' + i, code: 'E0' + (i + 1), name: s.split('|')[0], department: s.split('|')[1], phone: null, active: true }))
-const zones: Zone[] = [{ id: 'z1', name: 'Office', lat: 23.2599, lng: 77.4126, radius_m: 800 }]
+const zones: Zone[] = [{ id: 'z1', name: 'Office', lat: 23.2599, lng: 77.4126, radius_m: 800, lock_on_exit: false }]
 const base = { keep_wifi_on: false, blocked_sites: [] as string[], block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true }
 const policies: Policy[] = [
   { id: 'p1', name: 'Standard', is_default: true, version: 4, app_mode: 'blocklist', packages: ['com.google.android.youtube', 'com.dts.freefireth'], lock_wifi: false, password_complexity: 'low', max_lock_seconds: 300, ...base },
   { id: 'p2', name: 'Delivery strict', is_default: false, version: 2, app_mode: 'allowlist', packages: ['com.whatsapp', 'com.google.android.apps.maps', 'com.android.chrome'], lock_wifi: true, password_complexity: 'medium', max_lock_seconds: 120, ...base, block_installs: true },
 ]
-const settings: Settings = { report_minutes: 15, offline_minutes: 45, low_battery: 20, location_enabled: true, work_hours_only: true, work_start: '09:00:00', work_end: '18:00:00', work_days: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Kolkata', retention_days: 90, wifi_failsafe_hours: 24, google_maps_key: null }
+const settings: Settings = { report_minutes: 15, offline_minutes: 45, low_battery: 20, location_enabled: true, work_hours_only: true, work_start: '09:00:00', work_end: '18:00:00', work_days: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Kolkata', retention_days: 90, wifi_failsafe_hours: 24, google_maps_key: null, contact_phone: '6260000000' }
 type Raw = Partial<Device> & { id: string; name: string; own_policy: string | null }
 const seen = [1, 3, 2, 190, 6, 4, null, 1], batt = [82, 14, 67, 41, 93, 55, null, 38]
 const spots = [[23.2599, 77.4126], [23.2332, 77.4343], [23.2156, 77.4602], [23.2815, 77.3379], [23.2470, 77.4010], [23.1990, 77.4400], [0, 0], [23.2700, 77.4500]]
@@ -22,7 +22,7 @@ const devices: Raw[] = seen.map((s, i) => {
     battery: batt[i], charging: i === 4, network: active ? 'wifi' : null, free_storage_mb: active ? 61000 + i * 2100 : null, app_version: active ? '1.0.1' : null, is_device_owner: active && i !== 7,
     location_permission: active ? i !== 5 : null, location_enabled: active ? true : null, policy_version: active ? (i === 2 || i === 4 ? 2 : 4) : null, policy_state: !active ? 'unknown' : i === 7 ? 'not_device_owner' : i === 4 ? 'failed' : 'applied',
     policy_errors: i === 4 ? ['Screen lock: the user still has to set a stronger screen lock'] : [], signed_in_name: i < 3 ? employees[i].name : null, signed_in_at: null,
-    lat: active ? spots[i][0] : null, lng: active ? spots[i][1] : null, accuracy: 14, blocked_apps: [], allowed_apps: [], zone_id: i === 0 || i === 3 ? 'z1' : null, location_at: active ? ago(s + (i === 5 ? 1500 : 5)) : null,
+    lat: active ? spots[i][0] : null, lng: active ? spots[i][1] : null, accuracy: 14, blocked_apps: [], allowed_apps: [], zone_id: i === 0 || i === 3 ? 'z1' : null, live: false, lost_since: null, lost_message: null, lost_phone: null, location_at: active ? ago(s + (i === 5 ? 1500 : 5)) : null,
   }
 })
 const alerts: Alert[] = [
@@ -46,7 +46,7 @@ const log = (action: string, device_id: string | null = null, details = {}) => a
 const view = (): Device[] => devices.map(d => {
   const p = policies.find(x => x.id === d.own_policy) ?? policies.find(x => x.is_default)!, e = employees.find(x => x.id === d.employee_id)
   return { ...d, policy_id: p.id, uses_default_policy: !d.own_policy, policy_name: p.name, policy_target_version: p.version, employee_name: e?.name ?? null, employee_code: e?.code ?? null, department: e?.department ?? null,
-    online: d.enrollment_state === 'active' && !!d.last_seen_at && Date.now() - +new Date(d.last_seen_at) < settings.offline_minutes * 60000, open_alerts: alerts.filter(a => a.device_id === d.id && !a.resolved_at).length } as Device
+    online: d.enrollment_state === 'active' && !!d.last_seen_at && Date.now() - +new Date(d.last_seen_at) < settings.offline_minutes * 60000, live_now: !!d.live || !!d.lost_since || alerts.some(a => a.device_id === d.id && a.type === 'left_area' && !a.resolved_at), open_alerts: alerts.filter(a => a.device_id === d.id && !a.resolved_at).length } as Device
 })
 const tables: Record<string, () => unknown[]> = {
   device_overview: view, employees: () => employees, device_policies: () => policies, device_commands: () => commands, alerts: () => alerts, audit_logs: () => audit, device_locations: () => locations,
@@ -81,6 +81,7 @@ export const demo: Backend = {
     else if (name === 'send_command') { const ok = devices.filter(d => a.p_devices.includes(d.id) && d.enrollment_state === 'active'); ok.forEach(d => { commands.unshift({ id: uid(), device_id: d.id, type: a.p_type, payload: a.p_payload ?? {}, status: 'pending', result: null, created_at: ago(0), finished_at: null }); log('command.' + a.p_type, d.id) }); out = ok.length }
     else if (name === 'get_push') { if (a.p_new_topic) push = { topic: 'deviceguard-demo1234', types: push?.types ?? ['left_area', 'offline', 'location_off'] }; out = push }
     else if (name === 'set_push_types') push!.types = a.p_types
+    else if (name === 'set_lost') { const d = devices.find(x => x.id === a.p_device)!; if (a.p_on && !/^[+0-9 -]{6,20}$/.test(a.p_phone)) throw new Error('bad_phone'); Object.assign(d, { lost_since: a.p_on ? ago(0) : null, lost_message: a.p_message ?? null, lost_phone: a.p_phone ?? null }); log('devices.update', d.id, { name: d.name }) }
     else if (name === 'set_app_block') {
       const d = devices.find(x => x.id === a.p_device)!, p = policies.find(x => x.id === d.own_policy) ?? policies.find(x => x.is_default)!, by = (p.app_mode === 'allowlist') !== p.packages.includes(a.p_package)
       d.blocked_apps = d.blocked_apps!.filter(x => x !== a.p_package).concat(a.p_blocked && !by ? a.p_package : [])

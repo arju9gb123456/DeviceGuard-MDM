@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { db, explain, type Device, type Employee, type Policy } from '../api'
-import { Confirm, DeviceTag, Field, Head, Loaded, Modal, PolicyTag, commandNames, run, since, toast, useList, useMe } from '../ui'
+import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, PolicyTag, commandNames, run, since, toast, useList, useMe } from '../ui'
 
 const filters: Record<string, [string, (d: Device) => boolean]> = {
   all: ['All tablets', () => true], online: ['Online', d => d.online], offline: ['Offline', d => d.enrollment_state === 'active' && !d.online], attention: ['Needs attention', d => d.open_alerts > 0],
@@ -29,7 +29,7 @@ export default function Devices() {
       {canManage && <th className="w-10"><input type="checkbox" className="size-5 accent-brand" aria-label="Select all" checked={chosen.length === ds.length} onChange={e => setPicked(e.target.checked ? ds.map(d => d.id) : [])} /></th>}
       <th>Tablet</th><th>Status</th><th>Employee</th><th>Battery</th><th>Last report</th><th>Policy</th></tr></thead><tbody>{ds.map(d => <tr key={d.id} className="hover:bg-paper">
         {canManage && <td><input type="checkbox" className="size-5 accent-brand" aria-label={`Select ${d.name}`} checked={picked.includes(d.id)} onChange={e => setPicked(p => e.target.checked ? [...p, d.id] : p.filter(x => x !== d.id))} /></td>}
-        <td><Link className="font-medium text-brand hover:underline" to={'/devices/' + d.id}>{d.name}</Link><span className="block text-sm whitespace-nowrap text-mute">{[d.asset_tag, d.model].filter(Boolean).join(', ')}</span></td><td><DeviceTag d={d} /></td><td className="whitespace-nowrap">{d.employee_name ?? <span className="text-mute">Unassigned</span>}</td>
+        <td><Link className="font-medium text-brand hover:underline" to={'/devices/' + d.id}>{d.name}</Link><span className="block text-sm whitespace-nowrap text-mute">{[d.asset_tag, d.model].filter(Boolean).join(', ')}</span></td><td><DeviceTag d={d} /> <LiveTag d={d} /></td><td className="whitespace-nowrap">{d.employee_name ?? <span className="text-mute">Unassigned</span>}</td>
         <td className="tabular-nums">{d.battery == null ? '-' : `${d.battery}%`}{d.charging && <span className="block text-sm text-mute">Charging</span>}</td><td className="whitespace-nowrap">{since(d.last_seen_at)}</td><td><PolicyTag d={d} /><span className="mt-1 block text-sm whitespace-nowrap text-mute">{d.policy_name}</span></td></tr>)}</tbody></table>}</Loaded></div></div>
     {adding && <AddDevice onClose={() => { setAdding(false); q.reload() }} />}
     {bulk && <Confirm title={`${label}?`} text={`This affects ${chosen.length} tablets: ${chosen.slice(0, 6).map(d => d.name).join(', ')}${chosen.length > 6 ? ` and ${chosen.length - 6} more` : ''}.${bulk.startsWith('policy:') ? ' Try a new policy on one tablet first.' : ''}`} action="Yes, continue" onYes={apply} onClose={() => setBulk('')} />}

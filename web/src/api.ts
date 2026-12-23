@@ -11,7 +11,7 @@ export type Device = {
   network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; location_permission: boolean | null
   location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
   signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
-  online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null
+  online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null; live: boolean; live_now: boolean; lost_since: string | null; lost_message: string | null; lost_phone: string | null
 }
 export type Employee = { id: string; code: string; name: string; phone: string | null; department: string | null; active: boolean }
 export type Policy = {
@@ -25,9 +25,9 @@ export type Audit = { id: number; actor: string; action: string; device_id: stri
 export type Loc = { id: number; device_id: string; lat: number; lng: number; accuracy: number | null; recorded_at: string }
 export type Settings = {
   report_minutes: number; offline_minutes: number; low_battery: number; location_enabled: boolean; work_hours_only: boolean; work_start: string; work_end: string
-  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; google_maps_key: string | null
+  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; google_maps_key: string | null; contact_phone: string | null
 }
-export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number }
+export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
 export type Query = { eq?: Record<string, unknown>; gte?: [string, string]; lte?: [string, string]; isNull?: string; order?: string; desc?: boolean; limit?: number }
 export interface Backend {
@@ -49,7 +49,7 @@ const messages: [string, string][] = [
   ['not_allowed', 'Your role does not allow this.'], ['row-level security', 'Your role does not allow this.'],
   ['last_super_admin', 'At least one super admin must remain.'], ['revoke_first', 'Remove the tablet from management first, then delete it.'],
   ['pin_must_be', 'PIN must be 6 to 12 digits.'], ['recovery_pin_min_8', 'Recovery PIN needs at least 8 characters.'],
-  ['work_end_must', 'Work end time must be after the start time.'], ['google_maps_key', 'That does not look like a Google Maps API key.'], ['time zone', 'That time zone name is not valid.'],
+  ['work_end_must', 'Work end time must be after the start time.'], ['bad_phone', 'Enter a phone number with 6 to 20 digits.'], ['contact_phone', 'Enter a phone number with 6 to 20 digits.'], ['google_maps_key', 'That does not look like a Google Maps API key.'], ['time zone', 'That time zone name is not valid.'],
   ['duplicate key', 'That name, code or tag is already in use.'], ['employees_code_check', 'Employee code can use only A-Z, 0-9 and "-", at least 2 characters.'],
   ['Invalid login', 'Wrong email or password.'], ['Failed to fetch', 'Could not reach the server. Check your internet connection.'],
   ['violates check', 'One of the values is outside its allowed range.'],

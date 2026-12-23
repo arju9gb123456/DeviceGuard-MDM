@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css'
 
 export type Pin = { id: string; lat: number; lng: number; title: string; text: string; stale?: boolean; radius?: number }
 export type Area = { id: string; name: string; lat: number; lng: number; radius_m: number }
-type Props = { areas?: Area[]; onMapClick?: (lat: number, lng: number) => void; pins: Pin[]; path?: [number, number][]; onPick?: (id: string) => void; className?: string }
+type Props = { areas?: Area[]; follow?: boolean; onMapClick?: (lat: number, lng: number) => void; pins: Pin[]; path?: [number, number][]; onPick?: (id: string) => void; className?: string }
 let key = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
 /** The key saved in Settings; called before the first map is shown. */
 export const setMapsKey = (k: string | null) => { if (k) key = k }
@@ -23,9 +23,9 @@ const loadGoogle = () => (loading ??= new Promise((ok, no) => {
 export default function MapView(p: Props) { return key ? <GoogleMap {...p} /> : <OpenMap {...p} /> }
 const box = 'h-96 w-full rounded-lg bg-[#e6eae6]'
 const none: Area[] = []
-const setOf = (pins: Pin[], path: [number, number][] | undefined, areas: Area[]) => pins.map(x => x.id).join() + '|' + (path?.length ?? 0) + (path?.[0] ?? '') + '|' + areas.map(a => a.id).join()
+const setOf = (pins: Pin[], path: [number, number][] | undefined, areas: Area[]) => pins.map(x => x.id).join() + '|' + (path?.[0] ?? '') + '|' + areas.map(a => a.id).join()
 
-function OpenMap({ pins, path, onPick, onMapClick, areas = none, className = box }: Props) {
+function OpenMap({ pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>(null!), layer = useRef<L.LayerGroup>(null!), pick = useRef(onPick), click = useRef(onMapClick), fitted = useRef('')
   pick.current = onPick; click.current = onMapClick
   useEffect(() => {
@@ -54,11 +54,12 @@ function OpenMap({ pins, path, onPick, onMapClick, areas = none, className = box
     const placing = !!click.current && areas.length > 0 // choosing an area: show the area, not every tablet
     const all = placing ? edges : [...pins.map(p => [p.lat, p.lng] as [number, number]), ...(path ?? []), ...edges], sig = placing ? String(edges) : setOf(pins, path, areas)
     if (all.length && fitted.current !== sig) { map.current.fitBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 18 }); fitted.current = sig }
-  }, [pins, path, areas])
+    else if (follow && pins[0] && !map.current.getBounds().pad(-0.2).contains([pins[0].lat, pins[0].lng])) map.current.panTo([pins[0].lat, pins[0].lng])
+  }, [pins, path, areas, follow])
   return <div ref={el} className={className} />
 }
 
-function GoogleMap({ pins, path, onPick, onMapClick, areas = none, className = box }: Props) {
+function GoogleMap({ pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
   const el = useRef<HTMLDivElement>(null), pick = useRef(onPick), click = useRef(onMapClick), fitted = useRef('')
   const [map, setMap] = useState<google.maps.Map | null>(null), [error, setError] = useState('')
   pick.current = onPick; click.current = onMapClick
@@ -81,7 +82,8 @@ function GoogleMap({ pins, path, onPick, onMapClick, areas = none, className = b
     }
     const sig = setOf(pins, path, areas)
     if (!bounds.isEmpty() && fitted.current !== sig) { map.fitBounds(bounds, 40); google.maps.event.addListenerOnce(map, 'idle', () => { if ((map.getZoom() ?? 0) > 18) map.setZoom(18) }); fitted.current = sig }
+    else if (follow && pins[0]) map.panTo(pins[0])
     return () => { tap.remove(); info.close(); drawn.forEach(d => d.setMap(null)) }
-  }, [map, pins, path, areas])
+  }, [map, pins, path, areas, follow])
   return error ? <div className={`${className} grid place-items-center text-bad`}>{error}. Check the API key and its website restriction.</div> : <div ref={el} className={className} />
 }

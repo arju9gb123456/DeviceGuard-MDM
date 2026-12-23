@@ -14,7 +14,8 @@ export function useList<T>(table: string, q: Query = {}, everyMs = 20000) {
     const [t, query] = JSON.parse(key)
     try { const r = await db.list<T>(t, query); if (latest.current === key) { setData(r); setError('') } } catch (e) { if (latest.current === key) setError(explain(e)) }
   }, [key])
-  useEffect(() => { setData(null); reload(); if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), everyMs); return () => clearInterval(i) }, [reload, everyMs])
+  useEffect(() => { setData(null); reload() }, [reload])
+  useEffect(() => { if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), everyMs); return () => clearInterval(i) }, [reload, everyMs])
   return { data, error, reload }
 }
 
@@ -62,11 +63,14 @@ export function PolicyTag({ d }: { d: Device }) {
 }
 export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
 
+export const LiveTag = ({ d }: { d: Device }) => d.lost_since ? <Tag tone="bad">Lost mode</Tag> : d.live_now ? <Tag tone="good">Live</Tag> : null
+
 export const time = (t: string | null) => t ? new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'
 export function since(t: string | null) {
   if (!t) return 'Never'
   const m = Math.max(0, Math.round((Date.now() - +new Date(t)) / 60000))
-  return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`
+  const s = Math.max(0, Math.round((Date.now() - +new Date(t)) / 1000))
+  return s < 10 ? 'Just now' : s < 60 ? `${s} sec ago` : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`
 }
 export const commandNames: Record<string, string> = { sync: 'Sync now', lock: 'Lock screen', ring: 'Ring', message: 'Message', reboot: 'Restart', clear_restrictions: 'Clear all rules', release: 'Remove device control' }
 const actionNames: Record<string, string> = {
@@ -83,7 +87,7 @@ export function actionName(a: string) {
 }
 
 export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem' }
-export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated' }
+export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated', area_out: 'Left the area', area_in: 'Back in the area' }
 
 type Cell = string | number | boolean | null | undefined
 export async function download(name: string, kind: 'csv' | 'xlsx', head: string[], rows: Cell[][]) {

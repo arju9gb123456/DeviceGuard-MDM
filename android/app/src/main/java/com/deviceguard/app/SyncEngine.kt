@@ -143,6 +143,8 @@ class SyncEngine(private val ctx: Context) {
     private fun allowedNow(): Boolean {
         val s = store.settings
         if (store.consent && !s.isNull("lost")) return true
+        // A tablet that locked itself outside must notice when it is back, also after work hours (the server does not store these)
+        if (store.consent && store.outside && s.optJSONObject("zone")?.optBoolean("lock") == true) return true
         if (!store.consent || !s.optBoolean("location_enabled", false)) return false
         if (!s.optBoolean("work_hours_only", true)) return true
         val now = ZonedDateTime.now(runCatching { ZoneId.of(s.optString("timezone")) }.getOrDefault(ZoneId.of("Asia/Kolkata")))
