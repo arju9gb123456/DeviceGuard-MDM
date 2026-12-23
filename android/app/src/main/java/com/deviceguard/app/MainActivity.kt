@@ -268,4 +268,4 @@ private fun Recovery(store: Store, tick: Int, refresh: () -> Unit) {
     }
 }
 
-private fun ago(t: Long): String = if (t == 0L) "Never" else DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+private fun ago(t: Long): String = if (t == 0L) "Never" else if (System.currentTimeMillis() - t < 60_000) "Just now" else DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
