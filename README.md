@@ -53,20 +53,21 @@ Pehle sirf **1 test tablet** par karo.
 2. Settings > Accounts se saare accounts hatao (Google, Samsung, WhatsApp, Microsoft...).
 3. Secure Folder ka data bahar nikaal ke use hatao. Work Profile aur extra users bhi hatao.
 4. Developer options > USB debugging on karo aur laptop se jodo.
-5. Laptop par:
+5. Laptop par, **setup build** se (`https://<panel>/app/setup.apk`):
 
 ```
-adb install -t app-debug.apk
+adb install -r -t setup.apk
 adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
 ```
 
-6. `Success` aaye to accounts wapas add karo.
+6. `Success` aaye to accounts wapas add karo. Phir panel se **Update app** dabao, taaki tablet normal build par aa jaye.
 7. Panel > Tablets > Add tablet se code lo, app mein daalo, aur "Finish setup" ke buttons poore karo.
 
 | Error | Matlab |
 |---|---|
 | `already some accounts on the device` | `adb shell dumpsys account` chalao. `Accounts: 0` ho to tablet boot ke baad 1-2 min ruk kar command dobara chalao. Warna jo account dikhe use hatao |
 | `already several users on the device` | Secure Folder / Work Profile / extra user bacha hai: `adb shell pm list users` |
+| `Can't set package ... as device owner` | Android wajah nahi batata. `setup.apk` install karo, tablet restart karo, 2 min baad command dobara chalao |
 | `INSTALL_FAILED_TEST_ONLY` | `-t` lagana reh gaya |
 
 Samsung phir bhi mana kare to app bina Device Owner ke chalegi: location, battery, map, message aur ring chalenge. App block, lock aur restart nahi.
