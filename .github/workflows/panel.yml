@@ -30,6 +30,8 @@ jobs:
           CODE=$((100 + $(git rev-list --count HEAD -- .)))
           chmod +x gradlew && VERSION_CODE=$CODE ./gradlew -q assembleDebug
           mkdir -p ../web/dist/app && cp app/build/outputs/apk/debug/app-debug.apk ../web/dist/app/deviceguard.apk
+          # For the first setup by cable: same key, one version lower, so the panel update can replace it
+          TEST_ONLY=true VERSION_CODE=$((CODE - 1)) ./gradlew -q assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../web/dist/app/setup.apk
           cd ../web/dist/app && echo "{\"code\":$CODE,\"name\":\"1.0.$CODE\",\"sha256\":\"$(sha256sum deviceguard.apk | cut -d' ' -f1)\"}" | tee version.json
       - uses: actions/upload-pages-artifact@v3
         with: { path: web/dist }

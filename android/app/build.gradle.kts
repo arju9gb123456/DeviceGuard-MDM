@@ -20,6 +20,9 @@ android {
         minSdk = 31
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
+        // The setup build is testOnly: some Samsung tablets accept only such an app for "dpm set-device-owner".
+        // The normal build is not, because a testOnly app cannot update itself.
+        manifestPlaceholders["testOnly"] = System.getenv("TEST_ONLY") ?: "false"
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.$versionCode"
         buildConfigField("String", "SUPABASE_URL", "\"${conf("SUPABASE_URL").trimEnd('/')}\"")
