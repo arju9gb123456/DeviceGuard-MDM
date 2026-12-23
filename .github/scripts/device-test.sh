@@ -30,6 +30,7 @@ adb shell pidof com.deviceguard.app || { echo "App is not running"; adb logcat -
 adb shell am instrument -w -e class com.deviceguard.app.DeviceOwnerTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d > logcat.txt
 grep DGTest logcat.txt || true
+for n in home message lost; do echo "SHOT $n $(adb exec-out cat /sdcard/Android/data/com.deviceguard.app/files/$n.jpg | base64 -w0)"; done
 grep -q "^OK (" result.txt || { grep -A30 "FATAL EXCEPTION" logcat.txt || true; exit 1; }
 
 # The app updates itself: no taps, still Device Owner afterwards

@@ -40,6 +40,14 @@ class DeviceOwnerTest {
         return top.any { (if ("/" in pkg) pkg else "$pkg/") in it }
     }
 
+    /** Small pictures in the build log, so the screens can be reviewed. */
+    private fun shot(name: String) {
+        val full = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val out = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createScaledBitmap(full, 640, 640 * full.height / full.width, true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
+        java.io.File(ctx.getExternalFilesDir(null), "$name.jpg").writeBytes(out.toByteArray())
+    }
+
     private fun open(pkg: String) = ctx.packageManager.getLaunchIntentForPackage(pkg)!!.component!!.flattenToString().let { shell("am start -n $it") }
 
     @Test
@@ -103,6 +111,7 @@ class DeviceOwnerTest {
         assertTrue("message must be on screen", onScreen(ctx.packageName))
         assertTrue(shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "MessageActivity" in it })
         assertEquals("Shown", Queue.get(ctx).results().second.getJSONObject(0).getString("message"))
+        shot("message")
         shell("input keyevent BACK")
         assertTrue("back must not close it", onScreen(ctx.packageName))
         // The button sits at the bottom centre: 32 dp padding, 64 dp high, above the navigation bar
@@ -125,11 +134,18 @@ class DeviceOwnerTest {
         val deviceId = store.deviceId
         store.deviceId = "test"
         store.recovery = JSONObject().put("salt", "cdb0288643a1454ba390b2d68aa59a99").put("hash", "b638e6546f5e789ce91ea1ade63780721965d599a571cfc89d76bdfe4808c965")
+        store.deviceName = "Tab 01"
+        store.assignedTo = "Ravi Verma"
+        store.lastError = null
+        shell("am start -n ${ctx.packageName}/.MainActivity")
+        assertTrue(onScreen("${ctx.packageName}/.MainActivity"))
+        shot("home")
         val lost = JSONObject().put("since", "s1").put("message", "Call us").put("phone", "6260000000")
         store.settings = JSONObject().put("lost", lost)
         val mode = LostMode(ctx)
         mode.refresh()
         assertTrue("lost screen", onScreen("${ctx.packageName}/.LostActivity"))
+        shot("lost")
         shell("input keyevent HOME")
         assertTrue("home must not leave it", onScreen("${ctx.packageName}/.LostActivity"))
         shell("am start -n com.android.settings/.Settings")
