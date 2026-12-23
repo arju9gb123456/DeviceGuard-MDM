@@ -105,9 +105,11 @@ class DeviceOwnerTest {
         assertEquals("Shown", Queue.get(ctx).results().second.getJSONObject(0).getString("message"))
         shell("input keyevent BACK")
         assertTrue("back must not close it", onScreen(ctx.packageName))
-        val button = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText("OK, I have read this").first()
-        val b = android.graphics.Rect().also(button::getBoundsInScreen)
-        shell("input tap ${b.centerX()} ${b.centerY()}")
+        // The button sits at the bottom centre: 32 dp padding, 64 dp high, above the navigation bar
+        val metrics = ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics
+        val nav = metrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom
+        val dp = ctx.resources.displayMetrics.density
+        shell("input tap ${metrics.bounds.width() / 2} ${(metrics.bounds.height() - nav - 64 * dp).toInt()}")
         assertFalse("the button closes it", onScreen(ctx.packageName))
         assertEquals("Read", Queue.get(ctx).results().second.getJSONObject(0).getString("message"))
         assertTrue(SyncEngine.has(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION))

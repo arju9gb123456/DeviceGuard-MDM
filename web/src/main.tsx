@@ -1,11 +1,13 @@
 import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
+import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, Radar, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
 import '@fontsource-variable/public-sans'
 import './index.css'
-import { db, explain, isDemo, type Profile } from './api'
+import { db, explain, isDemo, type Profile, type Settings } from './api'
 import { Field, Me, Toasts, useList } from './ui'
+import { setMapsKey } from './MapView'
+import Areas from './pages/Areas'
 import Overview from './pages/Overview'
 import Devices from './pages/Devices'
 import DevicePage from './pages/DevicePage'
@@ -17,7 +19,7 @@ import Reports from './pages/Reports'
 import SettingsPage from './pages/SettingsPage'
 
 const nav = [
-  ['/', 'Overview', LayoutDashboard], ['/devices', 'Tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/employees', 'Employees', Users], ['/policies', 'Policies', ShieldCheck],
+  ['/', 'Overview', LayoutDashboard], ['/devices', 'Tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/areas', 'Areas', Radar], ['/employees', 'Employees', Users], ['/policies', 'Policies', ShieldCheck],
   ['/commands', 'Commands', Send], ['/alerts', 'Alerts', Bell], ['/reports', 'Reports', FileDown], ['/audit', 'Audit log', History], ['/settings', 'Settings', Gear],
 ] as const
 
@@ -36,7 +38,7 @@ function Shell({ me, out }: { me: Profile; out: () => void }) {
     {isDemo && <p className="bg-warn-soft px-4 py-2 text-center text-sm text-warn">Demo mode with sample data. Add your Supabase URL and key to use real tablets.</p>}
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><Routes>
       <Route path="/" element={<Overview />} /><Route path="/devices" element={<Devices />} /><Route path="/devices/:id" element={<DevicePage />} /><Route path="/map" element={<MapPage />} />
-      <Route path="/employees" element={<Employees />} /><Route path="/policies" element={<Policies />} /><Route path="/commands" element={<Commands />} /><Route path="/alerts" element={<Alerts />} />
+      <Route path="/areas" element={<Areas />} /><Route path="/employees" element={<Employees />} /><Route path="/policies" element={<Policies />} /><Route path="/commands" element={<Commands />} /><Route path="/alerts" element={<Alerts />} />
       <Route path="/reports" element={<Reports />} /><Route path="/audit" element={<AuditLog />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/" replace />} />
     </Routes></main>
   </div>
@@ -53,7 +55,7 @@ function Login({ done }: { done: () => void }) {
 
 function App() {
   const [me, setMe] = useState<Profile | null | undefined>(undefined), [error, setError] = useState('')
-  const load = async () => { try { setError(''); const id = await db.session(); setMe(id ? (await db.list<Profile>('profiles', { eq: { id } }))[0] ?? null : null) } catch (e) { setError(explain(e)) } }
+  const load = async () => { try { setError(''); const id = await db.session(); if (id) setMapsKey((await db.list<Settings>('settings'))[0]?.google_maps_key ?? null); setMe(id ? (await db.list<Profile>('profiles', { eq: { id } }))[0] ?? null : null) } catch (e) { setError(explain(e)) } }
   const out = async () => { await db.signOut(); setMe(null) }
   useEffect(() => { load() }, [])
   if (error) return <main className="grid min-h-dvh place-content-center gap-3 p-6 text-center"><p className="text-bad">{error}</p><button className="btn" onClick={load}>Try again</button></main>

@@ -4,10 +4,11 @@ import { db, explain, type Device, type Policy } from '../api'
 import { Check, Confirm, Field, Head, Loaded, Modal, Tag, run, useList, useMe } from '../ui'
 
 type Draft = Omit<Policy, 'id' | 'version' | 'is_default'> & { id?: string }
-const blank: Draft = { name: '', app_mode: 'blocklist', packages: [], blocked_sites: [], lock_wifi: false, block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true, password_complexity: 'none', max_lock_seconds: 0 }
+const blank: Draft = { name: '', app_mode: 'blocklist', packages: [], blocked_sites: [], lock_wifi: false, keep_wifi_on: false, block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true, password_complexity: 'none', max_lock_seconds: 0 }
 const switches: [keyof Draft & string, string, string][] = [
+  ['keep_wifi_on', 'Keep Wi-Fi on', 'Employees cannot switch Wi-Fi off or use airplane mode. They can still choose a network.'], ['force_location', 'Keep location on', 'Employees cannot switch location off. Works after the location notice was accepted.'],
   ['lock_wifi', 'Lock Wi-Fi settings', 'Employees cannot add or change networks. It unlocks by itself if the tablet cannot reach the server for the time set in Settings.'], ['block_installs', 'Block new app installs', 'Also stops the Play Store from installing apps.'], ['block_unknown_sources', 'Block apps from outside the Play Store', 'Stops APK files from being installed.'],
-  ['block_factory_reset', 'Block factory reset and safe mode', 'Turn this on only after recovery has been tested on one tablet.'], ['block_usb_transfer', 'Block USB file transfer', ''], ['block_date_time', 'Block date and time changes', ''], ['force_location', 'Keep GPS on', 'Works after the employee has accepted the location notice.'],
+  ['block_factory_reset', 'Block factory reset and safe mode', 'Turn this on only after recovery has been tested on one tablet.'], ['block_usb_transfer', 'Block USB file transfer', ''], ['block_date_time', 'Block date and time changes', ''],
 ]
 export default function Policies() {
   const q = useList<Policy>('device_policies', { order: 'name' }), devices = useList<Device>('device_overview', {}, 60000), { canManage } = useMe(), [edit, setEdit] = useState<Draft | null>(null), [ask, setAsk] = useState<[string, Policy] | null>(null)

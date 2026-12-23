@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { db, type Alert, type Audit, type Command, type Device } from '../api'
-import { Head, Loaded, StatusTag, Tag, actionName, commandNames, run, time, useList, useMe } from '../ui'
+import { Head, Loaded, StatusTag, Tag, actionName, alertNames, commandNames, run, time, useList, useMe } from '../ui'
 
 const useNames = () => { const q = useList<Device>('device_overview', {}, 60000); return { list: q.data ?? [], link: (id: string | null) => id ? <Link className="text-brand hover:underline" to={'/devices/' + id}>{q.data?.find(d => d.id === id)?.name ?? 'Deleted tablet'}</Link> : '-' } }
 export function Commands() {
@@ -11,9 +11,8 @@ export function Commands() {
 }
 export function Alerts() {
   const [open, setOpen] = useState(true), q = useList<Alert>('alerts', { ...(open ? { isNull: 'resolved_at' } : {}), order: 'created_at', desc: true, limit: 300 }), n = useNames(), { canManage } = useMe()
-  const types: Record<string, string> = { offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem' }
   return <><Head title="Alerts" sub="Alerts close by themselves when the problem is gone."><select className="field w-auto" aria-label="Show" value={+open} onChange={e => setOpen(e.target.value === '1')}><option value="1">Open</option><option value="0">Open and closed</option></select></Head>
-    <div className="card overflow-x-auto"><Loaded q={q} empty="No open alerts.">{a => <table className="tbl"><thead><tr><th>Since</th><th>Tablet</th><th>Problem</th><th></th></tr></thead><tbody>{a.map(x => <tr key={x.id}><td className="whitespace-nowrap">{time(x.created_at)}</td><td>{n.link(x.device_id)}</td><td><b className="font-medium">{types[x.type] ?? x.type}</b><span className="block text-mute">{x.message}</span></td><td className="text-right">{x.resolved_at ? <Tag tone="off">Closed {time(x.resolved_at)}</Tag> : canManage && <button className="btn" onClick={async () => { await run(() => db.rpc('resolve_alert_by_id', { p_alert: x.id }), 'Alert closed'); q.reload() }}>Close</button>}</td></tr>)}</tbody></table>}</Loaded></div></>
+    <div className="card overflow-x-auto"><Loaded q={q} empty="No open alerts.">{a => <table className="tbl"><thead><tr><th>Since</th><th>Tablet</th><th>Problem</th><th></th></tr></thead><tbody>{a.map(x => <tr key={x.id}><td className="whitespace-nowrap">{time(x.created_at)}</td><td>{n.link(x.device_id)}</td><td><b className="font-medium">{alertNames[x.type] ?? x.type}</b><span className="block text-mute">{x.message}</span></td><td className="text-right">{x.resolved_at ? <Tag tone="off">Closed {time(x.resolved_at)}</Tag> : canManage && <button className="btn" onClick={async () => { await run(() => db.rpc('resolve_alert_by_id', { p_alert: x.id }), 'Alert closed'); q.reload() }}>Close</button>}</td></tr>)}</tbody></table>}</Loaded></div></>
 }
 export function detail(d: Record<string, unknown>) {
   const show = (v: unknown) => v == null || v === '' ? 'none' : Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)

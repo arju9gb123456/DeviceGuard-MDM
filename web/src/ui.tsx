@@ -73,6 +73,7 @@ const actionNames: Record<string, string> = {
   'devices.insert': 'Added tablet', 'devices.update': 'Changed tablet', 'devices.delete': 'Deleted tablet', 'employees.insert': 'Added employee', 'employees.update': 'Changed employee', 'employees.delete': 'Deleted employee',
   'device_policies.insert': 'Created policy', 'device_policies.update': 'Changed policy', 'device_policies.delete': 'Deleted policy', 'profiles.update': 'Changed user role', 'settings.update': 'Changed settings', 'device.enrolled': 'Tablet enrolled',
   'device.enrollment_code': 'Created enrollment code', 'employee.pin_set': 'Set employee PIN', 'employee.login': 'Employee signed in', 'recovery_pin.set': 'Changed recovery PIN', 'policy.applied': 'Policy applied', 'policy.failed': 'Policy partly applied',
+  'zones.insert': 'Added area', 'zones.update': 'Changed area', 'zones.delete': 'Deleted area', 'push.new_topic': 'Set up phone alerts',
   'policy.released': 'Rules cleared', 'policy.not_device_owner': 'No device control', 'policy.unknown': 'Policy not applied yet',
 }
 export function actionName(a: string) {
@@ -80,6 +81,9 @@ export function actionName(a: string) {
   const [, type, result] = a.split('.')
   return a.startsWith('command.') ? `${commandNames[type] ?? type}: ${result === 'applied' ? 'done' : result ?? 'sent'}` : a
 }
+
+export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem' }
+export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated' }
 
 type Cell = string | number | boolean | null | undefined
 export async function download(name: string, kind: 'csv' | 'xlsx', head: string[], rows: Cell[][]) {
