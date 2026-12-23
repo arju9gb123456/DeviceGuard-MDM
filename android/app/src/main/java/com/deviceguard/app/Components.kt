@@ -14,6 +14,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
@@ -55,7 +58,13 @@ class ProvisioningActivity : Activity() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Agent.start(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            if (Store(context).enrolled) {
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) Queue.get(context).addEvent("boot")
+                else Queue.get(context).addEvent("app_updated", BuildConfig.VERSION_NAME)
+            }
+            Agent.start(context)
+        }
     }
 }
 
@@ -92,20 +101,43 @@ class AgentService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val queue by lazy { Queue.get(this) }
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_PACKAGE_ADDED) scope.launch {
-                runCatching { PolicyManager(this@AgentService).apply() } // a blocked app that was just installed
-                Store(this@AgentService).lastApps = 0
-                wake.trySend(Unit)
-            } else wake.trySend(Unit)
+            val pkg = intent.data?.schemeSpecificPart.orEmpty()
+            val update = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            when (intent.action) {
+                Intent.ACTION_PACKAGE_ADDED -> scope.launch {
+                    val policy = PolicyManager(this@AgentService)
+                    runCatching { policy.apply() } // a blocked app that was just installed
+                    if (!update) queue.addEvent("app_added", policy.appLabel(pkg))
+                    Store(this@AgentService).lastApps = 0
+                    wake.trySend(Unit)
+                }
+                Intent.ACTION_PACKAGE_REMOVED -> if (!update) { queue.addEvent("app_removed", pkg); Store(context).lastApps = 0 }
+                Intent.ACTION_POWER_CONNECTED -> queue.addEvent("charge_on")
+                Intent.ACTION_POWER_DISCONNECTED -> queue.addEvent("charge_off")
+                Intent.ACTION_SHUTDOWN -> queue.addEvent("shutdown")
+                LocationManager.MODE_CHANGED_ACTION -> queue.addEvent(if (getSystemService(LocationManager::class.java).isLocationEnabled) "gps_on" else "gps_off")
+                Intent.ACTION_USER_PRESENT -> MessageActivity.showIfUnread(context)
+            }
+            if (intent.action != Intent.ACTION_PACKAGE_ADDED) wake.trySend(Unit)
         }
+    }
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { queue.addEvent("net_on"); wake.trySend(Unit) }
+        override fun onLost(network: Network) { queue.addEvent("net_off") }
     }
 
     override fun onCreate() {
         super.onCreate()
-        ContextCompat.registerReceiver(this, events, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
-        ContextCompat.registerReceiver(this, events, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val general = IntentFilter().apply {
+            listOf(Intent.ACTION_USER_PRESENT, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED, Intent.ACTION_SHUTDOWN, LocationManager.MODE_CHANGED_ACTION).forEach(::addAction)
+        }
+        val packages = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addDataScheme("package") }
+        ContextCompat.registerReceiver(this, events, general, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, events, packages, ContextCompat.RECEIVER_NOT_EXPORTED)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -117,7 +149,7 @@ class AgentService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!running) { running = true; scope.launch { loop() } }
+        if (!running) { running = true; scope.launch { loop() } } else wake.trySend(Unit)
         return START_STICKY
     }
 
@@ -139,5 +171,5 @@ class AgentService : Service() {
             .setOngoing(true).setContentIntent(open).build()
     }
 
-    override fun onDestroy() { runCatching { unregisterReceiver(events) }; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(events) }; runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }; scope.cancel(); super.onDestroy() }
 }

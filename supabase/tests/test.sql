@@ -93,4 +93,33 @@ select pg_temp.fails($$select device_sync((select val::uuid from v where k='dev'
 reset role;
 select 'recovery', salt, hash from recovery_pin;
 select action, actor, count(*) from audit_logs group by 1,2 order by 1;
+-- areas, push, events, read receipts
+truncate net.sent;
+update settings set work_hours_only=false, google_maps_key=repeat('k',30);
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+select get_push(true); select test_push();
+insert into zones(name,lat,lng,radius_m) values('Office',23.25,77.41,300);
+insert into v select 'code3',issue_enrollment_code((select val::uuid from v where k='dev2'));
+update devices set zone_id=(select id from zones) where name='Tab 2';
+set role anon; reset request.uid;
+insert into v select 'enr2',enroll_device(val,'{}') from v where k='code3';
+create function pg_temp.s(st jsonb, loc jsonb default '[]', res jsonb default '[]') returns jsonb language sql as $$ select device_sync((val::jsonb->>'device_id')::uuid,val::jsonb->>'secret','{"battery":90,"location_permission":true,"location_enabled":true}'::jsonb||st,loc,null,res) from v where k='enr2' $$;
+create function pg_temp.at(lat float8, acc int) returns jsonb language sql as $$ select jsonb_build_array(jsonb_build_object('lat',lat,'lng',77.41,'accuracy',acc,'recorded_at',clock_timestamp())) $$;
+do $$ declare j jsonb; begin j:=pg_temp.s(jsonb_build_object('events',jsonb_build_array(jsonb_build_object('t','boot','at',now()),jsonb_build_object('t','boot','at',now()),jsonb_build_object('t','app_added','d','Game','at',now()))),pg_temp.at(23.2501,10));
+ assert (j->'settings'->>'report_minutes')::int=5; assert not j->'settings' ? 'google_maps_key'; end $$;
+reset role; do $$ begin assert (select count(*) from device_events)=2; assert not exists(select 1 from alerts where type='left_area'); end $$;
+select pg_temp.s('{}',pg_temp.at(23.2535,200)) is null; do $$ begin assert not exists(select 1 from alerts where type='left_area'); end $$; -- 390 m but 200 m error
+select pg_temp.s('{}',pg_temp.at(23.26,20)) is null; select pg_temp.s('{}',pg_temp.at(23.261,20)) is null;
+do $$ begin assert (select count(*) from alerts where type='left_area' and resolved_at is null)=1; assert (select count(*) from net.sent)=2; assert (select body->>'message' from net.sent order by id desc limit 1) like 'Left "Office", about 1.1 km%', (select body->>'message' from net.sent order by id desc limit 1); end $$;
+select pg_temp.s('{}',pg_temp.at(23.25,20)) is null; do $$ begin assert not exists(select 1 from alerts where type='left_area' and resolved_at is null); end $$;
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+select send_command(array(select id from devices where name='Tab 2'),'message','{"text":"hi"}');
+reset role;
+do $$ declare c jsonb; id text; begin c:=pg_temp.s('{}'); id:=c->'commands'->0->>'id';
+ perform pg_temp.s('{}','[]',jsonb_build_array(jsonb_build_object('id',id,'ok',true,'message','Shown'))); perform pg_temp.s('{}','[]',jsonb_build_array(jsonb_build_object('id',id,'ok',true,'message','Read')));
+ perform pg_temp.s('{}','[]',jsonb_build_array(jsonb_build_object('id',id,'ok',true,'message','Shown')));
+ assert (select result from device_commands dc where dc.id=(c->'commands'->0->>'id')::uuid)='Read'; end $$;
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000002';
+select pg_temp.fails($$select get_push()$$,'not_allowed'); select pg_temp.fails($$select * from push_config$$,'permission denied'); select pg_temp.fails($$insert into zones(name,lat,lng,radius_m) values('x',1,1,100)$$,'row-level security');
+reset role; select run_maintenance();
 \echo ALL TESTS PASSED

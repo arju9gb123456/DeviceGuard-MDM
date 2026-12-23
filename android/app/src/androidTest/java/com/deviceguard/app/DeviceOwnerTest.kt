@@ -27,7 +27,7 @@ class DeviceOwnerTest {
         .put("id", "11111111-1111-1111-1111-111111111111").put("version", version).put("app_mode", mode).put("packages", JSONArray(packages))
         .put("lock_wifi", strict).put("block_installs", strict).put("block_unknown_sources", true).put("block_factory_reset", strict)
         .put("block_usb_transfer", strict).put("block_date_time", strict).put("force_location", true)
-        .put("password_complexity", "none").put("blocked_sites", JSONArray(if (strict) listOf("youtube.com") else emptyList<String>())).put("max_lock_seconds", if (strict) 60 else 0)
+        .put("password_complexity", "none").put("keep_wifi_on", strict).put("blocked_sites", JSONArray(if (strict) listOf("youtube.com") else emptyList<String>())).put("max_lock_seconds", if (strict) 60 else 0)
 
     private fun shell(cmd: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd).use {
         android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText()
@@ -75,6 +75,38 @@ class DeviceOwnerTest {
         for (r in listOf(UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_USB_FILE_TRANSFER))
             assertTrue(r, um.hasUserRestriction(r))
         assertTrue(dpm.isUninstallBlocked(admin, ctx.packageName))
+
+        // Wi-Fi and location: the user cannot switch them off, and if they are off the next sync turns them on
+        for (r in listOf(UserManager.DISALLOW_CONFIG_LOCATION, UserManager.DISALLOW_AIRPLANE_MODE, UserManager.DISALLOW_CHANGE_WIFI_STATE)) assertTrue(r, um.hasUserRestriction(r))
+        val gps = ctx.getSystemService(android.location.LocationManager::class.java)
+        val wifi = ctx.getSystemService(android.net.wifi.WifiManager::class.java)
+        dpm.setLocationEnabled(admin, false)
+        shell("cmd wifi set-wifi-enabled disabled")
+        Thread.sleep(3000)
+        assertFalse(gps.isLocationEnabled)
+        assertFalse(wifi.isWifiEnabled)
+        pm.apply()
+        Thread.sleep(4000)
+        assertTrue("location on again", gps.isLocationEnabled)
+        assertTrue("Wi-Fi on again", wifi.isWifiEnabled)
+
+        // A message sent while another app is open covers the screen
+        shell("am start -n com.android.settings/.Settings")
+        assertTrue(onScreen(settingsApp))
+        val engine = SyncEngine(ctx)
+        SyncEngine::class.java.getDeclaredMethod("execute", JSONObject::class.java).apply { isAccessible = true }
+            .invoke(engine, JSONObject().put("id", "m1").put("type", "message").put("payload", JSONObject().put("text", "Report by 5 pm")))
+        assertTrue("message must be on screen", onScreen(ctx.packageName))
+        assertTrue(shell("dumpsys activity activities").lines().any { "ResumedActivity" in it && "MessageActivity" in it })
+        assertEquals("Shown", Queue.get(ctx).results().second.getJSONObject(0).getString("message"))
+        shell("screencap -p /sdcard/message.png")
+        shell("input keyevent BACK")
+        assertTrue("back must not close it", onScreen(ctx.packageName))
+        shell("uiautomator dump /sdcard/ui.xml")
+        val b = Regex("text=\"OK, I have read this\".*?bounds=\"\\[(\\d+),(\\d+)]\\[(\\d+),(\\d+)]").find(shell("cat /sdcard/ui.xml"))!!.groupValues.drop(1).map { it.toInt() }
+        shell("input tap ${(b[0] + b[2]) / 2} ${(b[1] + b[3]) / 2}")
+        assertFalse("the button closes it", onScreen(ctx.packageName))
+        assertEquals("Read", Queue.get(ctx).results().second.getJSONObject(0).getString("message"))
         assertTrue(SyncEngine.has(ctx, Manifest.permission.ACCESS_BACKGROUND_LOCATION))
 
         // No contact with the server for longer than the failsafe: Wi-Fi settings open up, other rules stay
@@ -92,6 +124,7 @@ class DeviceOwnerTest {
         assertFalse(dpm.isPackageSuspended(admin, settingsApp))
         assertTrue(store.suspended.isNotEmpty())
         assertFalse(um.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS))
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CHANGE_WIFI_STATE))
 
         // Clear stays cleared until the admin saves a newer policy
         val blocked = store.suspended
@@ -116,6 +149,7 @@ class DeviceOwnerTest {
         assertFalse(pm.isOwner)
         assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CONFIG_WIFI))
         assertFalse(um.hasUserRestriction(UserManager.DISALLOW_FACTORY_RESET))
+        assertFalse(um.hasUserRestriction(UserManager.DISALLOW_CONFIG_LOCATION))
     }
 
     @Test
@@ -133,6 +167,12 @@ class DeviceOwnerTest {
         assertEquals(0, q.results().second.length())
         q.resend("a")
         assertEquals(1, q.results().second.length())
+        q.addEvent("boot")
+        q.addEvent("app_added", "Game")
+        val (lastEvent, events) = q.events()
+        assertEquals("Game", events.getJSONObject(1).getString("d"))
+        q.removeEvents(lastEvent)
+        assertEquals(0, q.events().second.length())
         q.wipe()
     }
 }

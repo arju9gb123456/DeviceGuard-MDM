@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -66,14 +67,16 @@ class SyncEngine(private val ctx: Context) {
         val secret = store.secret ?: throw ApiError("invalid_credentials")
         val (lastLoc, locs) = queue.locations()
         val (resIds, results) = queue.results()
+        val (lastEv, events) = queue.events()
         val sendApps = System.currentTimeMillis() - store.lastApps > 12 * 3_600_000L
         val before = Triple(store.policyApplied, store.policyState, store.policyErrors)
-        val args = JSONObject().put("p_device", id).put("p_secret", secret).put("p_status", status())
+        val args = JSONObject().put("p_device", id).put("p_secret", secret).put("p_status", status().put("events", events))
             .put("p_locations", locs).put("p_results", results)
         if (sendApps) args.put("p_apps", JSONArray(policy.launchable().map { JSONObject().put("p", it.first).put("n", it.second) }))
         val r = JSONObject(Api.rpc("device_sync", args))
 
         if (locs.length() > 0) queue.removeLocations(lastLoc)
+        if (events.length() > 0) queue.removeEvents(lastEv)
         queue.markSent(resIds)
         if (sendApps) store.lastApps = System.currentTimeMillis()
         store.lastSync = System.currentTimeMillis()
@@ -106,7 +109,11 @@ class SyncEngine(private val ctx: Context) {
                 "sync" -> { store.lastApps = 0; captureIfAllowed() }
                 "lock" -> { requireOwner(); policy.lock() }
                 "ring" -> ring()
-                "message" -> message(id, c.getJSONObject("payload").getString("text"))
+                "message" -> {
+                    message(id, c.getJSONObject("payload").getString("text"))
+                    queue.addResult(id, true, "Shown") // becomes "Read" when the employee confirms it
+                    return
+                }
                 "clear_restrictions" -> { requireOwner(); policy.clearRestrictions() }
                 "reboot" -> {
                     requireOwner()
@@ -186,7 +193,7 @@ class SyncEngine(private val ctx: Context) {
     }
 
     // ---- Find and notify ----
-    private fun ring() {
+    private fun ring(ms: Long = 30_000) {
         val audio = ctx.getSystemService(AudioManager::class.java)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) }
         val player = MediaPlayer().apply {
@@ -194,16 +201,21 @@ class SyncEngine(private val ctx: Context) {
             setDataSource(ctx, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
             isLooping = true; prepare(); start()
         }
-        Handler(Looper.getMainLooper()).postDelayed({ runCatching { player.stop() }; player.release() }, 30_000)
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { player.stop() }; player.release() }, ms)
     }
 
     private fun message(id: String, text: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("admin", "Messages from admin", NotificationManager.IMPORTANCE_HIGH))
-        if (!nm.areNotificationsEnabled()) error("Notifications are turned off on this tablet")
+        store.unread = store.unread.put(JSONObject().put("id", id).put("text", text))
+        val open = PendingIntent.getActivity(ctx, 1, MessageActivity.intent(ctx), PendingIntent.FLAG_IMMUTABLE)
+        // A Device Owner may open a screen from the background; without it the notification is the fallback
+        val full = policy.isOwner && runCatching { ctx.startActivity(MessageActivity.intent(ctx)) }.isSuccess
+        if (!full && !nm.areNotificationsEnabled()) error("Notifications are turned off on this tablet")
+        runCatching { ring(5_000) }
         nm.notify(id.hashCode(), NotificationCompat.Builder(ctx, "admin").setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("Message from admin").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_HIGH).build())
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(open).setFullScreenIntent(open, true).setAutoCancel(true).build())
     }
 
     companion object {

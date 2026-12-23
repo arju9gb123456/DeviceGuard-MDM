@@ -33,6 +33,10 @@ class Store(ctx: Context) {
     private var errorsJson: String? by Str("policy_errors")
     private var suspendedJson: String? by Str("suspended")
 
+    /** Messages the employee has not confirmed yet, oldest first. */
+    var unread: JSONArray
+        get() = JSONArray(p.getString("unread", null) ?: "[]")
+        set(v) = p.edit().putString("unread", v.toString()).apply()
     var consent: Boolean
         get() = p.getBoolean("consent", false)
         set(v) = p.edit().putBoolean("consent", v).apply()
@@ -109,13 +113,27 @@ class Store(ctx: Context) {
 }
 
 /** Offline queue: reports and command results wait here until the server has accepted them. */
-class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db", null, 1) {
+class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("create table loc(id integer primary key autoincrement, json text not null)")
         db.execSQL("create table res(cmd text primary key, json text not null, sent integer not null default 0, at integer not null)")
+        onUpgrade(db, 1, 2)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("create table ev(id integer primary key autoincrement, json text not null)")
+    }
+
+    /** Activity log: restarts, charging, network, app installs. */
+    fun addEvent(type: String, detail: String = "") {
+        val o = JSONObject().put("t", type).put("d", detail).put("at", java.time.Instant.now().toString())
+        writableDatabase.insert("ev", null, ContentValues().apply { put("json", o.toString()) })
+        writableDatabase.execSQL("delete from ev where id <= (select max(id) from ev) - 2000")
+    }
+
+    fun events(): Pair<Long, JSONArray> = rows("ev", 100)
+
+    fun removeEvents(upTo: Long) { writableDatabase.delete("ev", "id <= ?", arrayOf(upTo.toString())) }
 
     fun addLocation(o: JSONObject) {
         writableDatabase.insert("loc", null, ContentValues().apply { put("json", o.toString()) })
@@ -123,10 +141,12 @@ class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db"
     }
 
     /** Oldest reports first; returns the last row id so exactly these rows are removed after success. */
-    fun locations(limit: Int = 200): Pair<Long, JSONArray> {
+    fun locations(limit: Int = 200): Pair<Long, JSONArray> = rows("loc", limit)
+
+    private fun rows(table: String, limit: Int): Pair<Long, JSONArray> {
         val out = JSONArray()
         var last = 0L
-        readableDatabase.rawQuery("select id, json from loc order by id limit $limit", null).use { c ->
+        readableDatabase.rawQuery("select id, json from $table order by id limit $limit", null).use { c ->
             while (c.moveToNext()) { last = c.getLong(0); out.put(JSONObject(c.getString(1))) }
         }
         return last to out
@@ -163,7 +183,7 @@ class Queue private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "queue.db"
 
     fun pendingCount(): Int = readableDatabase.rawQuery("select count(*) from loc", null).use { it.moveToFirst(); it.getInt(0) }
 
-    fun wipe() { writableDatabase.delete("loc", null, null); writableDatabase.delete("res", null, null) }
+    fun wipe() { writableDatabase.delete("loc", null, null); writableDatabase.delete("res", null, null); writableDatabase.delete("ev", null, null) }
 
     companion object {
         @Volatile private var one: Queue? = null

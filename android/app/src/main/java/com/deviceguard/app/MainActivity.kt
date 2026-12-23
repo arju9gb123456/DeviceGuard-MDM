@@ -88,7 +88,7 @@ private fun Enroll(store: Store, done: () -> Unit) {
     var error by remember { mutableStateOf(if (store.revoked) Api.explain("device_revoked") else "") }
     Text("Set up this tablet", style = MaterialTheme.typography.headlineMedium)
     Section("What your company can see") {
-        Text("This is a company-owned tablet. DeviceGuard sends its location (by default only in work hours), battery, network, storage, installed app names and policy status to your company's admin.")
+        Text("This is a company-owned tablet. DeviceGuard sends its location (by default only in work hours), battery, network, storage, installed app names, policy status and an activity log (restarts, charging, network, app installs) to your company's admin.")
         Text("It does not read your messages, calls, photos, passwords or browsing.")
         Text("The admin can block chosen apps and settings, lock the screen, ring the tablet and send messages.")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +141,8 @@ private fun Home(store: Store, tick: Int, refresh: () -> Unit) {
         val p = store.policy
         if (policy.isOwner && p != null && store.policyState != "released") {
             if (p.optBoolean("lock_wifi")) Line("Wi-Fi settings", "Locked by admin")
+            if (p.optBoolean("keep_wifi_on")) Line("Wi-Fi", "Kept on by admin")
+            if (p.optBoolean("force_location")) Line("Location", "Kept on by admin")
             if (p.optBoolean("block_installs")) Line("New apps", "Blocked by admin")
             if (p.optString("password_complexity") != "none") {
                 Line("Screen lock", "Required (${p.optString("password_complexity")})")

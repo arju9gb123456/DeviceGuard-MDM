@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
 import android.provider.Settings
@@ -26,7 +28,8 @@ class PolicyManager(private val ctx: Context) {
         UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS,
         UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, UserManager.DISALLOW_FACTORY_RESET,
         UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_USB_FILE_TRANSFER, UserManager.DISALLOW_CONFIG_DATE_TIME, UserManager.DISALLOW_ADD_USER,
-    )
+        UserManager.DISALLOW_AIRPLANE_MODE, UserManager.DISALLOW_CONFIG_LOCATION,
+    ) + if (Build.VERSION.SDK_INT >= 33) listOf(UserManager.DISALLOW_CHANGE_WIFI_STATE) else emptyList()
     private val managedBrowsers = listOf("com.android.chrome", "com.microsoft.emmx")
 
     /** Applies the saved policy. Each rule is independent: one failure does not stop the others. */
@@ -47,6 +50,12 @@ class PolicyManager(private val ctx: Context) {
         val failsafe = store.settings.optInt("wifi_failsafe_hours", 24) * 3_600_000L
         val stranded = System.currentTimeMillis() - store.lastSync > failsafe
         rule("Wi-Fi lock") { restrict(UserManager.DISALLOW_CONFIG_WIFI, p.optBoolean("lock_wifi") && !stranded) }
+        rule("Keep Wi-Fi on") {
+            val keep = p.optBoolean("keep_wifi_on")
+            if (keep) turnWifiOn()
+            restrict(UserManager.DISALLOW_AIRPLANE_MODE, keep)
+            if (Build.VERSION.SDK_INT >= 33) restrict(UserManager.DISALLOW_CHANGE_WIFI_STATE, keep)
+        }
         rule("App installs") { restrict(UserManager.DISALLOW_INSTALL_APPS, p.optBoolean("block_installs")) }
         rule("Unknown sources") { restrict(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, p.optBoolean("block_unknown_sources")) }
         rule("Factory reset") {
@@ -74,7 +83,11 @@ class PolicyManager(private val ctx: Context) {
         }
         if (store.consent) {
             rule("Location permission") { grantPermissions() }
-            if (p.optBoolean("force_location")) rule("Location on") { dpm.setLocationEnabled(admin, true) }
+            rule("Location on") {
+                val keep = p.optBoolean("force_location") && store.settings.optBoolean("location_enabled", true)
+                if (keep) dpm.setLocationEnabled(admin, true)
+                restrict(UserManager.DISALLOW_CONFIG_LOCATION, keep)
+            }
         }
         rule("Websites") { blockSites(p.optJSONArray("blocked_sites").toList()) }
         rule("App blocking") { applyApps(p, errors) }
@@ -129,6 +142,12 @@ class PolicyManager(private val ctx: Context) {
         runCatching { ctx.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } }.getOrDefault(pkg)
 
     private fun isInstalled(pkg: String) = runCatching { ctx.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+    @Suppress("DEPRECATION") // still allowed for a Device Owner
+    private fun turnWifiOn() {
+        val wifi = ctx.getSystemService(WifiManager::class.java)
+        if (!wifi.isWifiEnabled && !wifi.setWifiEnabled(true)) error("Android did not turn Wi-Fi on")
+    }
 
     private fun restrict(key: String, on: Boolean) =
         if (on) dpm.addUserRestriction(admin, key) else dpm.clearUserRestriction(admin, key)

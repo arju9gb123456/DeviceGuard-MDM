@@ -6,3 +6,5 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant execute on functions to anon, authenticated;
+create schema net; create table net.sent (id serial primary key, url text, body jsonb);
+create function net.http_post(url text, body jsonb) returns bigint language sql as $$ insert into net.sent(url,body) values ($1,$2) returning id::bigint $$;

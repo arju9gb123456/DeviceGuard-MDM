@@ -28,6 +28,6 @@ sleep 12
 adb exec-out screencap -p > screen.png
 adb shell pidof com.deviceguard.app || { echo "App is not running"; adb logcat -d -s AndroidRuntime:E; exit 1; }
 adb shell am instrument -w com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
-adb logcat -d > logcat.txt
+adb logcat -d > logcat.txt; adb pull /sdcard/message.png message.png || true
 grep DGTest logcat.txt || true
 grep -q "^OK (" result.txt || { grep -A30 "FATAL EXCEPTION" logcat.txt || true; exit 1; }
