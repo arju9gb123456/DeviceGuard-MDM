@@ -16,6 +16,10 @@ button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not
   .btn-bad { @apply border-[#dcb3a5] text-bad hover:bg-bad-soft; }
   .card { @apply rounded-[6px] border border-line bg-white; }
   h1 { @apply tracking-tight; }
+  .chip { @apply inline-flex min-h-10 items-center gap-2 rounded-[5px] border border-line bg-white px-3 font-medium whitespace-nowrap hover:border-brand; }
+  .chip-on { @apply border-brand bg-brand text-white; }
+  .dark-chip { @apply inline-flex min-h-10 items-center gap-2 rounded-[5px] px-3 font-medium whitespace-nowrap text-[#cfe0dc] hover:bg-white/10; }
+  .dark-chip-on { @apply bg-white text-ink hover:bg-white; }
   .tbl { @apply w-full text-left; }
   .tbl th { @apply border-b border-line bg-[#f7f9f8] px-4 py-2.5 text-sm font-medium whitespace-nowrap text-mute; }
   .tbl td { @apply border-b border-line px-4 py-3 align-top; }
@@ -23,3 +27,13 @@ button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not
 }
 .leaflet-container:fullscreen { height: 100% !important; border-radius: 0; }
 .leaflet-container { font: inherit; z-index: 0; }
+/* A tablet on the map, drawn like in the panel */
+.pin { position: relative; display: flex; align-items: flex-end; width: 24px; height: 32px; padding: 2px; border: 2px solid #0b5d57; border-radius: 5px; background: #fff; box-shadow: 0 1px 4px #0006; }
+.pin i { display: block; width: 100%; border-radius: 2px; background: #0b5d57; }
+.pin b { position: absolute; top: -6px; right: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #f2a33a; }
+.pin-old { border-color: #8a938f; } .pin-old i { background: #b9c3bf; }
+.pin-on { outline: 4px solid #f2a33a; }
+/* A row that has just arrived */
+@keyframes arrived { from { background: #cfe6e0; } }
+.arrived { animation: arrived 2.5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .arrived { animation: none; } }

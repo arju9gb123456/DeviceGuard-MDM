@@ -39,6 +39,8 @@ Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak re
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
+**Client demo:** `https://<panel>/?demo`. 10 sample tablets, bina login. Asli tablets ya server se koi connection nahi, isliye client kuch bhi daba sakta hai.
+
 ## 3. APK banana
 
 **GitHub se:** repo > Settings > Secrets and variables > Actions mein `DEBUG_KEYSTORE_B64` daalo (Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.jks"))`, Linux: `base64 -w0 debug.jks`; `debug.jks` DeviceGuard.zip ke `android/keys/` mein hai). Bina key ke bana APK sirf compile check ke liye hai, use Device Owner mat banana: agla build use update nahi kar payega. Actions > Build APK > Run workflow. APK "DeviceGuard-apk" naam se milega.

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { db, explain, type Device, type Profile, type Query } from './api'
+import { db, explain, isDemo, type Device, type Profile, type Query } from './api'
 
 export const Me = createContext<Profile>(null!)
 export const useMe = () => { const me = useContext(Me); return { me, canManage: me.role === 'admin' || me.role === 'super_admin', isSuper: me.role === 'super_admin' } }
@@ -15,7 +15,7 @@ export function useList<T>(table: string, q: Query = {}, everyMs = 20000) {
     try { const r = await db.list<T>(t, query); if (latest.current === key) { setData(r); setError('') } } catch (e) { if (latest.current === key) setError(explain(e)) }
   }, [key])
   useEffect(() => { setData(null); reload() }, [reload])
-  useEffect(() => { if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), everyMs); return () => clearInterval(i) }, [reload, everyMs])
+  useEffect(() => { if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), isDemo ? 3000 : everyMs); return () => clearInterval(i) }, [reload, everyMs])
   return { data, error, reload }
 }
 
@@ -64,10 +64,10 @@ export function PolicyTag({ d }: { d: Device }) {
 export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
 
 /** A tablet drawn as one: the level is its battery, the colour its state, the amber dot an open alert. */
-export function Slab({ d, big }: { d: Device; big?: boolean }) {
+export function Slab({ d, big, dark }: { d: Device; big?: boolean; dark?: boolean }) {
   const on = d.online, lost = !!d.lost_since, off = d.enrollment_state !== 'active'
-  const [frame, fill] = lost ? ['border-bad', 'bg-bad'] : off ? ['border-dashed border-[#b3bfba]', ''] : on ? ['border-brand', 'bg-brand'] : ['border-[#8a9691]', 'bg-[#b9c3bf]']
-  return <span aria-hidden="true" className={`relative block shrink-0 border-2 bg-white p-[3px] ${frame} ${big ? 'h-24 w-[70px] rounded-[9px]' : 'h-[68px] w-[50px] rounded-[7px]'}`}><span className="flex h-full items-end overflow-hidden rounded-[3px]">{!off && <span className={`w-full ${fill}`} style={{ height: `${Math.max(4, d.battery ?? 0)}%` }} />}</span>{d.open_alerts > 0 && <span className="absolute -top-1.5 -right-1.5 size-4 rounded-full border-2 border-white bg-amber" />}</span>
+  const [frame, fill] = dark ? (lost ? ['border-[#ff9a7d]', 'bg-[#ff9a7d]'] : off ? ['border-dashed border-[#5d8580]', ''] : on ? ['border-[#a9dccf]', 'bg-[#5cc4ae]'] : ['border-[#5d8580]', 'bg-[#416864]']) : lost ? ['border-bad', 'bg-bad'] : off ? ['border-dashed border-[#b3bfba]', ''] : on ? ['border-brand', 'bg-brand'] : ['border-[#8a9691]', 'bg-[#b9c3bf]']
+  return <span aria-hidden="true" className={`relative block shrink-0 border-2 p-[3px] ${dark ? 'bg-side' : 'bg-white'} ${frame} ${big ? 'h-24 w-[70px] rounded-[9px]' : 'h-[68px] w-[50px] rounded-[7px]'}`}><span className="flex h-full items-end overflow-hidden rounded-[3px]">{!off && <span className={`w-full transition-[height] duration-700 motion-reduce:transition-none ${fill}`} style={{ height: `${Math.max(4, d.battery ?? 0)}%` }} />}</span>{d.open_alerts > 0 && <span className={`absolute -top-1.5 -right-1.5 size-4 rounded-full border-2 bg-amber ${dark ? 'border-side' : 'border-white'}`} />}</span>
 }
 export const LiveTag = ({ d }: { d: Device }) => d.lost_since ? <Tag tone="bad">Lost mode</Tag> : d.live_now ? <Tag tone="good">Live</Tag> : null
 

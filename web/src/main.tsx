@@ -1,12 +1,13 @@
 import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, Radar, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
+import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, MonitorPlay, Radar, Search, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
 import '@fontsource-variable/public-sans'
 import './index.css'
-import { db, explain, isDemo, type Profile, type Settings } from './api'
+import { clientDemo, db, demoLink, explain, isDemo, leaveDemo, type Profile, type Settings } from './api'
 import { Field, Me, Toasts, useList } from './ui'
 import { setMapsKey } from './MapView'
+import Finder from './Finder'
 import Areas from './pages/Areas'
 import Overview from './pages/Overview'
 import Devices from './pages/Devices'
@@ -26,18 +27,21 @@ const nav = [
 ] as const
 
 function Shell({ me, out }: { me: Profile; out: () => void }) {
-  const [open, setOpen] = useState(false), at = useLocation()
+  const [open, setOpen] = useState(false), [finding, setFinding] = useState(false), at = useLocation()
   const alerts = useList<{ id: number }>('alerts', { isNull: 'resolved_at' }).data?.length ?? 0
   useEffect(() => { setOpen(false); scrollTo(0, 0) }, [at.pathname])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinding(true) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [])
   return <div className="min-h-dvh lg:pl-60">
-    <aside className={`fixed inset-y-0 left-0 z-30 flex w-60 flex-col overflow-y-auto border-r border-line bg-white transition-transform lg:visible lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'}`}>
-      <Link to="/" className="flex items-center gap-2.5 px-5 pt-5 pb-6 text-xl font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-8" />DeviceGuard</Link>
-      <nav className="flex-1 pr-4">{nav.map(([group, links]) => <div key={group} className="mb-5"><h2 className="mb-1 px-5 text-sm text-mute">{group}</h2>{links.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-r-full pr-3 pl-5 ${isActive ? 'bg-brand font-semibold text-white' : 'hover:bg-brand-soft'}`}><Icon size={18} strokeWidth={1.9} />{label}{to === '/alerts' && alerts > 0 && <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-amber px-1.5 text-sm font-bold text-ink tabular-nums">{alerts}</span>}</NavLink>)}</div>)}</nav>
-      <div className="border-t border-line px-5 py-4 text-sm"><p className="truncate font-medium">{me.full_name || me.email}</p><p className="text-mute">{{ super_admin: 'Super admin', admin: 'Admin', viewer: 'Viewer', pending: '' }[me.role]}</p>{!isDemo && <button className="mt-1 flex min-h-10 items-center gap-2 text-brand hover:underline" onClick={out}><LogOut size={16} />Sign out</button>}<p className="mt-2 text-mute">Made by Arjun Ahirwar</p></div>
+    <aside className={`fixed inset-y-0 left-0 z-30 flex w-60 flex-col overflow-y-auto bg-side text-white transition-transform lg:visible lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'}`}>
+      <Link to="/" className="flex items-center gap-2.5 px-5 pt-5 pb-5 text-xl font-bold tracking-tight"><span className="grid size-9 place-items-center rounded-[6px] bg-white"><img src={base + 'logo.svg'} alt="" className="size-7" /></span>DeviceGuard</Link>
+      <button className="mx-4 mb-5 flex min-h-10 items-center gap-2 rounded-[5px] bg-white/10 px-3 text-left text-[#cfe0dc] hover:bg-white/15" onClick={() => { setOpen(false); setFinding(true) }}><Search size={17} />Find a tablet<kbd className="ml-auto hidden font-sans text-sm lg:inline">Ctrl K</kbd></button>
+      <nav className="flex-1 pr-4">{nav.map(([group, links]) => <div key={group} className="mb-5"><h2 className="mb-1 px-5 text-sm text-[#93b3ad]">{group}</h2>{links.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-r-full pr-3 pl-5 ${isActive ? 'bg-white font-semibold text-brand' : 'text-[#dcebe7] hover:bg-white/10'}`}><Icon size={18} strokeWidth={1.9} />{label}{to === '/alerts' && alerts > 0 && <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-amber px-1.5 text-sm font-bold text-ink tabular-nums">{alerts}</span>}</NavLink>)}</div>)}</nav>
+      <div className="border-t border-white/15 px-5 py-4 text-sm"><p className="truncate font-medium">{me.full_name || me.email}</p><p className="text-[#93b3ad]">{{ super_admin: 'Super admin', admin: 'Admin', viewer: 'Viewer', pending: '' }[me.role]}</p>{!isDemo && <a href={demoLink} target="_blank" rel="noopener" className="mt-1 flex min-h-10 items-center gap-2 hover:underline"><MonitorPlay size={16} />Client demo</a>}{!isDemo && <button className="flex min-h-10 items-center gap-2 hover:underline" onClick={out}><LogOut size={16} />Sign out</button>}<p className="mt-2 text-[#93b3ad]">Made by Arjun Ahirwar</p></div>
     </aside>
     {open && <button aria-label="Close menu" className="fixed inset-0 z-20 bg-ink/50 lg:hidden" onClick={() => setOpen(false)} />}
-    <header className="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-white px-2 py-1.5 lg:hidden"><button className="grid size-10 place-items-center rounded-md" aria-label="Open menu" onClick={() => setOpen(true)}><Menu /></button><Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-6" />DeviceGuard</Link>{alerts > 0 && <Link to="/alerts" className="mr-1 ml-auto flex min-h-10 items-center gap-1.5 px-2 font-medium"><Bell size={18} /><span className="rounded-full bg-amber px-2 text-sm font-bold tabular-nums">{alerts}</span><span className="sr-only">open alerts</span></Link>}</header>
-    {isDemo && <p className="bg-warn-soft px-4 py-2 text-center text-sm text-warn">Demo mode with sample data. Add your Supabase URL and key to use real tablets.</p>}
+    <header className="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-white px-2 py-1.5 lg:hidden"><button className="grid size-10 place-items-center rounded-md" aria-label="Open menu" onClick={() => setOpen(true)}><Menu /></button><Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-6" />DeviceGuard</Link><button className="ml-auto grid size-10 place-items-center rounded-md" aria-label="Find a tablet" onClick={() => setFinding(true)}><Search size={20} /></button>{alerts > 0 && <Link to="/alerts" className="mr-1 flex min-h-10 items-center gap-1.5 px-2 font-medium"><Bell size={18} /><span className="rounded-full bg-amber px-2 text-sm font-bold tabular-nums">{alerts}</span><span className="sr-only">open alerts</span></Link>}</header>
+    {isDemo && <p className="flex flex-wrap items-center justify-center gap-x-4 bg-warn-soft px-4 py-1.5 text-center text-warn">{clientDemo ? <>Demo with sample tablets<button className="min-h-8 font-medium underline" onClick={leaveDemo}>Leave demo</button></> : 'Demo mode with sample data. Add your Supabase URL and key to use real tablets.'}</p>}
+    {finding && <Finder pages={nav.flatMap(([, links]) => links.map(([to, label]) => [to, label] as [string, string]))} onClose={() => setFinding(false)} />}
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><Routes>
       <Route path="/" element={<Overview />} /><Route path="/devices" element={<Devices />} /><Route path="/devices/:id" element={<DevicePage />} /><Route path="/map" element={<MapPage />} />
       <Route path="/areas" element={<Areas />} /><Route path="/employees" element={<Employees />} /><Route path="/policies" element={<Policies />} /><Route path="/commands" element={<Commands />} /><Route path="/alerts" element={<Alerts />} />
@@ -57,7 +61,7 @@ function Login({ done }: { done: () => void }) {
     <div className="flex items-start justify-center p-6 lg:items-center"><form onSubmit={go} className="w-full max-w-sm space-y-5"><div className="flex items-center gap-2.5 text-xl font-bold tracking-tight"><img src={base + 'logo.svg'} alt="" className="size-8" />DeviceGuard</div><h1 className="text-3xl font-bold">Sign in</h1>
       <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></Field>
       <Field label="Password"><input className="field" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
-      {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main min-h-11 w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form></div></main>
+      {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main min-h-11 w-full" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button><p className="text-mute">Just looking? <a className="text-brand underline" href={demoLink}>See the demo with sample tablets</a></p></form></div></main>
 }
 
 function App() {

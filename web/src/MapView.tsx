@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-export type Pin = { id: string; lat: number; lng: number; title: string; text: string; stale?: boolean; radius?: number }
+export type Pin = { id: string; lat: number; lng: number; title: string; text: string; stale?: boolean; radius?: number; battery?: number | null; alert?: boolean }
 export type Area = { id: string; name: string; lat: number; lng: number; radius_m: number }
-type Props = { areas?: Area[]; follow?: boolean; onMapClick?: (lat: number, lng: number) => void; pins: Pin[]; path?: [number, number][]; onPick?: (id: string) => void; className?: string }
+type Props = { selected?: string; areas?: Area[]; follow?: boolean; onMapClick?: (lat: number, lng: number) => void; pins: Pin[]; path?: [number, number][]; onPick?: (id: string) => void; className?: string }
 let key = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined
 /** The key saved in Settings; called before the first map is shown. */
 export const setMapsKey = (k: string | null) => { if (k) key = k }
 const colour = (p: Pin) => (p.stale ? '#8a938f' : '#0b5d57')
 const node = (p: Pin) => { const d = document.createElement('div'), b = document.createElement('strong'); b.textContent = p.title; d.append(b, document.createElement('br'), p.text); return d }
+
+/** The same drawing of a tablet as in the panel. Only numbers go into the HTML. */
+const slab = (p: Pin, on: boolean) => L.divIcon({ className: '', iconSize: [24, 32], iconAnchor: [12, 16], html: `<span class="pin ${p.stale ? 'pin-old' : ''} ${on ? 'pin-on' : ''}"><i style="height:${Math.max(6, Number(p.battery) || 0)}%"></i>${p.alert ? '<b></b>' : ''}</span>` })
 
 let loading: Promise<void> | null = null
 const loadGoogle = () => (loading ??= new Promise((ok, no) => {
@@ -23,9 +26,10 @@ const loadGoogle = () => (loading ??= new Promise((ok, no) => {
 export default function MapView(p: Props) { return key ? <GoogleMap {...p} /> : <OpenMap {...p} /> }
 const box = 'h-96 w-full rounded-lg bg-[#e6eae6]'
 const none: Area[] = []
+const label = (name: string) => { const s = document.createElement('span'); s.textContent = name; return s }
 const setOf = (pins: Pin[], path: [number, number][] | undefined, areas: Area[]) => pins.map(x => x.id).join() + '|' + (path?.[0] ?? '') + '|' + areas.map(a => a.id).join()
 
-function OpenMap({ pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
+function OpenMap({ selected, pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
   const el = useRef<HTMLDivElement>(null), map = useRef<L.Map>(null!), layer = useRef<L.LayerGroup>(null!), pick = useRef(onPick), click = useRef(onMapClick), fitted = useRef('')
   pick.current = onPick; click.current = onMapClick
   useEffect(() => {
@@ -43,11 +47,12 @@ function OpenMap({ pins, path, onPick, onMapClick, follow, areas = none, classNa
   }, [])
   useEffect(() => {
     layer.current.clearLayers()
-    for (const a of areas) L.circle([a.lat, a.lng], { radius: a.radius_m, color: '#a83a1c', weight: 2, dashArray: '6 5', fillOpacity: 0.05, interactive: false }).bindTooltip(a.name, { permanent: true, direction: 'center' }).addTo(layer.current)
+    for (const a of areas) L.circle([a.lat, a.lng], { radius: a.radius_m, color: '#a83a1c', weight: 2, dashArray: '6 5', fillOpacity: 0.05, interactive: false }).addTo(layer.current), L.tooltip({ permanent: true, direction: 'top' }).setLatLng([a.lat + a.radius_m / 111320, a.lng]).setContent(label(a.name)).addTo(layer.current)
     if (path && path.length > 1) L.polyline(path, { color: '#0b5d57', weight: 3, opacity: 0.6 }).addTo(layer.current)
     for (const p of pins) {
       if (p.radius) L.circle([p.lat, p.lng], { radius: p.radius, color: colour(p), weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layer.current)
-      const m = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: colour(p), fillOpacity: 1 }).bindTooltip(node(p), { permanent: pins.length <= 4, direction: 'top', offset: [0, -8] }).addTo(layer.current)
+      const m = (p.battery === undefined ? L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: colour(p), fillOpacity: 1 })
+        : L.marker([p.lat, p.lng], { icon: slab(p, p.id === selected), alt: p.title, zIndexOffset: p.id === selected ? 1000 : 0 })).bindTooltip(node(p), { permanent: pins.length <= 4 || p.id === selected, direction: 'top', offset: [0, p.battery === undefined ? -8 : -18] }).addTo(layer.current)
       m.on('click', () => pick.current?.(p.id))
     }
     const edges = areas.flatMap(a => { const b = L.latLng(a.lat, a.lng).toBounds(a.radius_m * 2); return [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] as [number, number][] })
@@ -55,11 +60,13 @@ function OpenMap({ pins, path, onPick, onMapClick, follow, areas = none, classNa
     const all = placing ? edges : [...pins.map(p => [p.lat, p.lng] as [number, number]), ...(path ?? []), ...edges], sig = placing ? String(edges) : setOf(pins, path, areas)
     if (all.length && fitted.current !== sig) { map.current.fitBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 18 }); fitted.current = sig }
     else if (follow && pins[0] && !map.current.getBounds().pad(-0.2).contains([pins[0].lat, pins[0].lng])) map.current.panTo([pins[0].lat, pins[0].lng])
-  }, [pins, path, areas, follow])
+  }, [pins, path, areas, follow, selected])
+  const spot = pins.find(p => p.id === selected), chosen = useRef(selected)
+  useEffect(() => { if (chosen.current && selected !== chosen.current && spot) map.current.flyTo([spot.lat, spot.lng], Math.max(map.current.getZoom(), 15), { duration: 0.8, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches }); chosen.current = selected }, [selected, spot])
   return <div ref={el} className={className} />
 }
 
-function GoogleMap({ pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
+function GoogleMap({ selected, pins, path, onPick, onMapClick, follow, areas = none, className = box }: Props) {
   const el = useRef<HTMLDivElement>(null), pick = useRef(onPick), click = useRef(onMapClick), fitted = useRef('')
   const [map, setMap] = useState<google.maps.Map | null>(null), [error, setError] = useState('')
   pick.current = onPick; click.current = onMapClick
@@ -85,5 +92,7 @@ function GoogleMap({ pins, path, onPick, onMapClick, follow, areas = none, class
     else if (follow && pins[0]) map.panTo(pins[0])
     return () => { tap.remove(); info.close(); drawn.forEach(d => d.setMap(null)) }
   }, [map, pins, path, areas, follow])
+  const spot = pins.find(p => p.id === selected), chosen = useRef(selected)
+  useEffect(() => { if (map && chosen.current && selected !== chosen.current && spot) { map.panTo(spot); if ((map.getZoom() ?? 0) < 15) map.setZoom(15) } chosen.current = selected }, [map, selected, spot])
   return error ? <div className={`${className} grid place-items-center text-bad`}>{error}. Check the API key and its website restriction.</div> : <div ref={el} className={className} />
 }

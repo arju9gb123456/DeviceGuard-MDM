@@ -43,7 +43,12 @@ export interface Backend {
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_KEY as string | undefined
-export const isDemo = !url || !key
+// "?demo" opens the client demo: sample tablets only, for this browser tab. The real server is never contacted.
+if (new URLSearchParams(location.search).has('demo')) sessionStorage.setItem('dg_demo', '1')
+export const clientDemo = sessionStorage.getItem('dg_demo') === '1'
+export const isDemo = clientDemo || !url || !key
+export const demoLink = import.meta.env.BASE_URL + '?demo'
+export const leaveDemo = () => { sessionStorage.removeItem('dg_demo'); location.assign(import.meta.env.BASE_URL) }
 
 const messages: [string, string][] = [
   ['not_allowed', 'Your role does not allow this.'], ['row-level security', 'Your role does not allow this.'],
@@ -92,6 +97,6 @@ function supabaseBackend(): Backend {
   }
 }
 /** The app version published with this panel, or null when there is none. */
-export const latestApp: Promise<{ code: number; name: string } | null> = fetch(import.meta.env.BASE_URL + 'app/version.json').then(r => r.ok ? r.json() : null).catch(() => null)
+export const latestApp: Promise<{ code: number; name: string } | null> = isDemo ? Promise.resolve({ code: 117, name: '1.0.117' }) : fetch(import.meta.env.BASE_URL + 'app/version.json').then(r => r.ok ? r.json() : null).catch(() => null)
 export const isOlder = (v: string | null, code?: number) => !!v && !!code && +v.split('.').pop()! < code
 export const db: Backend = isDemo ? demo : supabaseBackend()
