@@ -138,9 +138,9 @@ reset role; select run_maintenance();
 set role authenticated; update device_policies set block_power_off=true where is_default; reset role;
 do $$ declare d uuid:=(select id from devices where name='Tab 2'); j jsonb; begin
  delete from device_commands where device_id=d and type='reboot';
- perform save_events(d, jsonb_build_array(jsonb_build_object('t','shutdown','at',now()-interval '1 minute')));
+ perform save_events(d, jsonb_build_array(jsonb_build_object('t','shutdown','at',now()+interval '10 seconds')));
  assert exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'shutdown alert';
- perform save_events(d, jsonb_build_array(jsonb_build_object('t','boot','at',now())));
+ perform save_events(d, jsonb_build_array(jsonb_build_object('t','boot','at',now()+interval '40 seconds')));
  assert not exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'boot closes it';
  insert into device_commands(device_id,type,status,created_by,expires_at,finished_at) values (d,'reboot','applied',null,now()+interval '1 day',now()+interval '1 minute');
  perform save_events(d, jsonb_build_array(jsonb_build_object('t','shutdown','at',now()+interval '1 minute')));
