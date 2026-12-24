@@ -1,3 +1,4 @@
+import type React from 'react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { db, explain, isDemo, type Device, type Profile, type Query } from './api'
@@ -71,6 +72,25 @@ export function PolicyTag({ d }: { d: Device }) {
 }
 export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
 
+/** The same tablet as a solid object. It turns towards the pointer; the level on its screen is the battery. */
+export function Tablet3D({ d, children, flipped }: { d: Device; children?: ReactNode; flipped?: ReactNode }) {
+  const on = reporting(d), lost = !!d.lost_since, off = d.enrollment_state !== 'active'
+  return <span className={`t3 ${children ? 't3-big' : ''} ${lost ? 't3-lost' : on ? '' : 't3-off'}`} aria-hidden={children ? undefined : true}><span className="t3-body"><span className="t3-back">{flipped}</span><span className="t3-side t3-right" /><span className="t3-side t3-left" /><span className="t3-side t3-top" /><span className="t3-side t3-bottom" />
+    <span className="t3-front"><span className="t3-screen">{!off && <span className="t3-level" style={children ? { width: `${Math.max(2, d.battery ?? 0)}%` } : { height: `${Math.max(4, d.battery ?? 0)}%` }} />}{children}<span className="t3-glare" /></span></span>{!children && d.open_alerts > 0 && <span className="t3-dot" />}</span></span>
+}
+/** Put on a container: the 3D tablet under the pointer leans towards it. */
+export const lean = {
+  onPointerMove: (e: React.PointerEvent) => {
+    const t = (e.target as Element).closest<HTMLElement>('[data-lean]'); if (!t) return
+    const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5
+    t.style.setProperty('--ry', `${x * 56}deg`); t.style.setProperty('--rx', `${-y * 40}deg`); t.style.setProperty('--gx', `${50 + x * 100}%`)
+  },
+  onPointerOut: (e: React.PointerEvent) => {
+    const t = (e.target as Element).closest<HTMLElement>('[data-lean]'); if (!t || t.contains(e.relatedTarget as Node)) return
+    for (const v of ['--ry', '--rx', '--gx']) t.style.removeProperty(v)
+  },
+}
+
 /** A tablet drawn as one: the level is its battery, the colour its state, the amber dot an open alert. */
 export function Slab({ d, big, dark }: { d: Device; big?: boolean; dark?: boolean }) {
   const on = reporting(d), lost = !!d.lost_since, off = d.enrollment_state !== 'active'
@@ -100,7 +120,7 @@ export function actionName(a: string) {
   return a.startsWith('command.') ? `${commandNames[type] ?? type}: ${result === 'applied' ? 'done' : result ?? 'sent'}` : a
 }
 
-export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem' }
+export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem', switched_off: 'Switched off' }
 export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated', area_out: 'Left the area', area_in: 'Back in the area' }
 
 type Cell = string | number | boolean | null | undefined

@@ -1,7 +1,7 @@
 package com.deviceguard.app
 
+import android.app.Activity
 import android.app.ActivityManager
-import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -32,13 +32,22 @@ class PowerLock(private val ctx: Context) {
         if (on) return
         // It starts on the home screen, so wait until somebody has unlocked the tablet
         if (!ctx.getSystemService(PowerManager::class.java).isInteractive || ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle())
+        ctx.startActivity(Intent(ctx, PowerLockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
         repeat(20) { if (on) return; Thread.sleep(250) }
         error("Android did not lock the power menu")
     }
 
     fun off() {
         if (dpm.getLockTaskPackages(admin).isNotEmpty()) dpm.setLockTaskPackages(admin, emptyArray()) // Android leaves the mode by itself
+    }
+}
+
+/** Invisible. Android starts the managed mode only from an own screen; this one starts it, opens the home screen and stays behind it. */
+class PowerLockActivity : Activity() {
+    override fun onResume() {
+        super.onResume()
+        val on = getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+        if (!on) runCatching { startLockTask() }
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

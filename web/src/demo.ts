@@ -7,7 +7,7 @@ const uid = () => crypto.randomUUID()
 const employees: Employee[] = ['Ravi Verma|Reception', 'Sana Khan|Reception', 'Imran Ali|Delivery', 'Neha Joshi|Accounts', 'Karan Mehta|Delivery', 'Pooja Sahu|Store', 'Aman Tiwari|Store', 'Divya Rao|Accounts', 'Faiz Ansari|Delivery', 'Meera Nair|Store']
   .map((s, i) => ({ id: 'e' + i, code: 'E' + String(i + 1).padStart(2, '0'), name: s.split('|')[0], department: s.split('|')[1], phone: null, active: true }))
 const zones: Zone[] = [{ id: 'z1', name: 'Main office', lat: 23.2599, lng: 77.4126, radius_m: 700, lock_on_exit: false }, { id: 'z2', name: 'City branch', lat: 23.2332, lng: 77.4343, radius_m: 600, lock_on_exit: false }, { id: 'z3', name: 'Warehouse', lat: 23.2815, lng: 77.3779, radius_m: 800, lock_on_exit: true }]
-const base = { keep_wifi_on: false, blocked_sites: [] as string[], block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true }
+const base = { block_power_off: false, keep_wifi_on: false, blocked_sites: [] as string[], block_installs: false, block_unknown_sources: true, block_factory_reset: false, block_usb_transfer: false, block_date_time: false, force_location: true }
 const policies: Policy[] = [
   { id: 'p1', name: 'Standard', is_default: true, version: 4, app_mode: 'blocklist', packages: ['com.google.android.youtube', 'com.dts.freefireth'], lock_wifi: false, password_complexity: 'low', max_lock_seconds: 300, ...base },
   { id: 'p2', name: 'Delivery strict', is_default: false, version: 2, app_mode: 'allowlist', packages: ['com.whatsapp', 'com.google.android.apps.maps', 'com.android.chrome'], lock_wifi: true, password_complexity: 'medium', max_lock_seconds: 120, ...base, block_installs: true },

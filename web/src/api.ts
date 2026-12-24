@@ -16,7 +16,7 @@ export type Device = {
 export type Employee = { id: string; code: string; name: string; phone: string | null; department: string | null; active: boolean }
 export type Policy = {
   id: string; name: string; is_default: boolean; version: number; app_mode: 'blocklist' | 'allowlist'; packages: string[]; blocked_sites: string[]; lock_wifi: boolean; keep_wifi_on: boolean
-  block_installs: boolean; block_unknown_sources: boolean; block_factory_reset: boolean; block_usb_transfer: boolean; block_date_time: boolean
+  block_installs: boolean; block_unknown_sources: boolean; block_factory_reset: boolean; block_power_off: boolean; block_usb_transfer: boolean; block_date_time: boolean
   force_location: boolean; password_complexity: 'none' | 'low' | 'medium' | 'high'; max_lock_seconds: number
 }
 export type Command = { id: string; device_id: string; type: string; payload: { text?: string }; status: string; result: string | null; created_at: string; finished_at: string | null }

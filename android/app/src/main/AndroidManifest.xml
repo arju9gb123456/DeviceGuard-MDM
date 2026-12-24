@@ -69,6 +69,10 @@
             </intent-filter>
         </receiver>
 
+        <!-- Starts the managed mode without a power menu -->
+        <activity android:name=".PowerLockActivity" android:exported="false" android:launchMode="singleInstance"
+            android:taskAffinity="com.deviceguard.app.power" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

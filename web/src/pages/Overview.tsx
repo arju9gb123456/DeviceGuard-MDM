@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight, Bell, Lock, MessageSquare, RefreshCw } from 'lucide-react'
 import { db, type Alert, type Command, type Device, type DeviceEvent, type Zone } from '../api'
 import MapView from '../MapView'
-import { DeviceTag, Empty, LiveTag, Loaded, Modal, PolicyTag, Slab, commandNames, eventNames, quiet, reporting, run, since, useList, useMe } from '../ui'
+import { DeviceTag, Empty, LiveTag, Loaded, Modal, PolicyTag, Tablet3D, commandNames, eventNames, lean, quiet, reporting, run, since, useList, useMe } from '../ui'
 import { toPins } from './MapPage'
 
 const filters: [string, string, (d: Device) => boolean][] = [['all', 'All', () => true], ['online', 'Online', reporting], ['quiet', 'Not reporting', quiet], ['offline', 'Offline', d => d.enrollment_state === 'active' && !d.online], ['alerts', 'With alerts', d => d.open_alerts > 0]]
@@ -22,8 +22,8 @@ export default function Overview() {
     <section aria-label="All tablets" className="-mx-4 -mt-6 mb-5 bg-side text-white sm:-mx-6 lg:rounded-br-[44px]"><div className="grid gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_330px] lg:pr-8">
       <div className="min-w-0"><h1 className="text-3xl font-bold sm:text-4xl">{!devices.data ? 'Loading tablets' : `${online} of ${active.length} tablets online`}</h1><p className="mt-1 text-[#b9d1cc]">{devices.data && (trouble ? `${trouble} ${trouble === 1 ? 'needs' : 'need'} your attention.` : 'Nothing needs your attention.')}</p>
         <div role="group" aria-label="Filter tablets" className="mt-4 -ml-1 flex flex-wrap gap-1">{filters.filter(([k, , test]) => k !== 'quiet' || show === k || all.some(test)).map(([k, l, test]) => <button key={k} aria-pressed={show === k} className={`dark-chip ${show === k ? 'dark-chip-on' : ''}`} onClick={() => setShow(k)}>{l}<span className="tabular-nums opacity-75">{all.filter(test).length}</span></button>)}</div>
-        <div className="mt-4 flex max-h-[560px] flex-wrap gap-x-12 gap-y-3 overflow-y-auto">{groups.map(([name, ds]) => <div key={name}>{name && <h2 className="mb-1 text-[#b9d1cc]">{name}</h2>}<ul className="-ml-1 flex flex-wrap gap-1">{ds.map(d => { const on = d.id === chosen?.id; return <li key={d.id}><button aria-pressed={on} title={`${d.name}, ${d.employee_name ?? 'unassigned'}`} className={`flex w-[84px] flex-col items-center gap-1.5 rounded-[6px] px-1 py-2.5 text-center ${on ? 'bg-white/15' : 'hover:bg-white/10'}`} onClick={() => setPicked(d.id)}><Slab d={d} dark /><span className="w-full truncate font-medium">{d.name}</span><span className="-mt-1.5 w-full truncate text-sm text-[#b9d1cc]">{d.lost_since ? 'Lost' : d.enrollment_state !== 'active' ? 'Not enrolled' : quiet(d) ? 'Silent' : d.online ? `${d.battery ?? 0}%` : 'Offline'}</span></button></li> })}</ul></div>)}{devices.data && !shown.length && <p className="py-6 text-[#b9d1cc]">No tablets here.</p>}</div></div>
-      {chosen && <Inspector key={chosen.id} d={chosen} alerts={(alerts.data ?? []).filter(a => a.device_id === chosen.id)} area={zones.data?.find(z => z.id === chosen.zone_id)?.name} />}
+        <div className="mt-4 flex max-h-[600px] flex-wrap gap-x-12 gap-y-3 overflow-y-auto" {...lean}>{groups.map(([name, ds]) => <div key={name}>{name && <h2 className="mb-1 text-[#b9d1cc]">{name}</h2>}<ul className="-ml-1 flex flex-wrap gap-1">{ds.map(d => { const on = d.id === chosen?.id; return <li key={d.id}><button data-lean aria-pressed={on} title={`${d.name}, ${d.employee_name ?? 'unassigned'}`} className={`flex w-[84px] flex-col items-center gap-1.5 rounded-[6px] px-1 py-2.5 text-center ${on ? 'bg-white/15' : ''}`} onClick={() => setPicked(d.id)}><Tablet3D d={d} /><span className="w-full truncate font-medium">{d.name}</span><span className="-mt-1.5 w-full truncate text-sm text-[#b9d1cc]">{d.lost_since ? 'Lost' : d.enrollment_state !== 'active' ? 'Not enrolled' : quiet(d) ? 'Silent' : d.online ? `${d.battery ?? 0}%` : 'Offline'}</span></button></li> })}</ul></div>)}{devices.data && !shown.length && <p className="py-6 text-[#b9d1cc]">No tablets here.</p>}</div></div>
+      {chosen && <div className="min-w-0"><Hero key={'h' + chosen.id} d={chosen} /><Inspector key={chosen.id} d={chosen} alerts={(alerts.data ?? []).filter(a => a.device_id === chosen.id)} area={zones.data?.find(z => z.id === chosen.zone_id)?.name} /></div>}
     </div></section>
     {devices.error && <p role="alert" className="mb-4 text-bad">{devices.error}</p>}
     <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -31,6 +31,15 @@ export default function Overview() {
       <Activity devices={all} />
     </div>
   </>
+}
+
+/** The chosen tablet, large. It turns in when chosen, follows the pointer, and shows its back when tapped. */
+function Hero({ d }: { d: Device }) {
+  const [back, setBack] = useState(false), state = d.lost_since ? 'Lost' : d.enrollment_state !== 'active' ? 'Not enrolled' : quiet(d) ? 'Not reporting' : d.online ? 'Online' : 'Offline'
+  return <div className="flex justify-center pt-1 pb-6" {...lean}><button data-lean aria-pressed={back} aria-label={`${d.name}: show ${back ? 'the screen' : 'device details'}`} className={`t3-spin rounded-[14px] ${back ? 't3-flip' : ''}`} onClick={() => setBack(!back)}>
+    <Tablet3D d={d} flipped={<span className="flex h-full flex-col justify-center gap-1 px-5 text-left text-[#cfe0dc]">{[['Model', d.model], ['Android', d.android_version], ['App', d.app_version], ['Free storage', d.free_storage_mb && `${(d.free_storage_mb / 1024).toFixed(0)} GB`], ['Control', d.is_device_owner ? 'On' : 'Off']].map(([k, v]) => <span key={k} className="flex justify-between gap-3"><span className="opacity-70">{k}</span><span className="font-medium text-white">{v || '-'}</span></span>)}</span>}>
+      <span className="flex h-full flex-col justify-between p-4 pb-5 text-left text-white"><span className="flex justify-between gap-2"><span className="truncate font-bold">{d.name}</span><span className={reporting(d) ? 'text-[#7fe0ca]' : 'text-[#ffc98a]'}>{state}</span></span><span className="flex items-end justify-between"><span className="text-5xl font-bold tracking-tight tabular-nums">{d.battery ?? 0}%</span><span className="pb-1 text-sm text-[#b9d1cc]">{since(d.last_seen_at)}</span></span></span>
+    </Tablet3D></button></div>
 }
 
 function Inspector({ d, alerts, area }: { d: Device; alerts: Alert[]; area?: string }) {

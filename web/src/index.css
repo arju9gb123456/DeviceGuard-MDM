@@ -33,6 +33,29 @@ button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not
 .pin b { position: absolute; top: -6px; right: -6px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #f2a33a; }
 .pin-old { border-color: #8a938f; } .pin-old i { background: #b9c3bf; }
 .pin-on { outline: 4px solid #f2a33a; }
+/* A tablet as a solid object: front, back and four edges */
+.t3 { --w: 50px; --h: 68px; --d: 7px; --r: 7px; --edge: #6fa79b; --shell: #a9dccf; --level: #5cc4ae; display: block; width: var(--w); height: var(--h); perspective: 420px; }
+.t3-big { --w: 250px; --h: 158px; --d: 12px; --r: 14px; perspective: 900px; }
+.t3-off { --edge: #35544f; --shell: #5d8580; --level: #416864; }
+.t3-lost { --edge: #b5553a; --shell: #ff9a7d; --level: #ff9a7d; }
+.t3-body { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx, 6deg)) rotateY(var(--ry, -20deg)) translateZ(var(--lift, 0px)); transition: transform .18s ease-out; }
+.t3-front, .t3-back { position: absolute; inset: 0; display: block; border: 2px solid var(--shell); border-radius: var(--r); background: #0c3330; backface-visibility: hidden; }
+.t3-front { transform: translateZ(calc(var(--d) / 2)); padding: 3px; }
+.t3-back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: linear-gradient(135deg, #24564f, #143f3a); overflow: hidden; }
+.t3-side { position: absolute; display: block; background: var(--edge); }
+.t3-left, .t3-right { top: var(--r); bottom: var(--r); left: 50%; width: var(--d); margin-left: calc(var(--d) / -2); }
+.t3-right { transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - .5px)); } .t3-left { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2 - .5px)); }
+.t3-top, .t3-bottom { left: var(--r); right: var(--r); top: 50%; height: var(--d); margin-top: calc(var(--d) / -2); }
+.t3-top { transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - .5px)); } .t3-bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - .5px)); }
+.t3-screen { position: relative; display: block; height: 100%; overflow: hidden; border-radius: calc(var(--r) - 4px); background: #08211f; }
+.t3-level { position: absolute; bottom: 0; left: 0; width: 100%; background: var(--level); transition: height .7s, width .7s; }
+.t3-big .t3-level { height: 7px; }
+.t3-glare { position: absolute; inset: -20%; background: linear-gradient(115deg, transparent 40%, #ffffff2e 48%, #ffffff12 56%, transparent 62%); transform: translateX(calc(var(--gx, 30%) - 60%)); transition: transform .18s ease-out; pointer-events: none; }
+.t3-dot { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border: 2px solid #0c3330; border-radius: 50%; background: #f2a33a; transform: translateZ(calc(var(--d) / 2 + 8px)); }
+[data-lean]:hover { --lift: 26px; } [data-lean]:active { --lift: 4px; } .t3-spin .t3-body { animation: t3-turn .7s cubic-bezier(.2, .7, .2, 1); }
+.t3-flip { --ry: 180deg !important; --rx: 0deg !important; } .t3-flip .t3-body { transition-duration: .55s; }
+@keyframes t3-turn { from { transform: rotateX(6deg) rotateY(-200deg); } }
+@media (prefers-reduced-motion: reduce) { .t3-body, .t3-glare, .t3-level { transition: none !important; animation: none !important; } [data-lean] { --rx: 6deg !important; --ry: -20deg !important; } .t3-flip { --ry: 180deg !important; } }
 /* A row that has just arrived */
 @keyframes arrived { from { background: #cfe6e0; } }
 .arrived { animation: arrived 2.5s ease-out; }
