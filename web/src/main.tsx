@@ -5,7 +5,7 @@ import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, Moni
 import '@fontsource-variable/public-sans'
 import './index.css'
 import { clientDemo, db, demoLink, explain, isDemo, leaveDemo, type Profile, type Settings } from './api'
-import { Field, Me, Toasts, useList } from './ui'
+import { Field, Me, Toasts, forget, useList } from './ui'
 import { setMapsKey } from './MapView'
 import Finder from './Finder'
 import Areas from './pages/Areas'
@@ -67,7 +67,7 @@ function Login({ done }: { done: () => void }) {
 function App() {
   const [me, setMe] = useState<Profile | null | undefined>(undefined), [error, setError] = useState('')
   const load = async () => { try { setError(''); const id = await db.session(); if (id) setMapsKey((await db.list<Settings>('settings'))[0]?.google_maps_key ?? null); setMe(id ? (await db.list<Profile>('profiles', { eq: { id } }))[0] ?? null : null) } catch (e) { setError(explain(e)) } }
-  const out = async () => { await db.signOut(); setMe(null) }
+  const out = async () => { await db.signOut(); forget(); setMe(null) }
   useEffect(() => { load() }, [])
   if (error) return <main className="grid min-h-dvh place-content-center gap-3 p-6 text-center"><p className="text-bad">{error}</p><button className="btn" onClick={load}>Try again</button></main>
   if (me === undefined) return <p className="p-10 text-center text-mute">Loading...</p>

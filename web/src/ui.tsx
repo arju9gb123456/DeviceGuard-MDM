@@ -5,17 +5,22 @@ import { db, explain, isDemo, type Device, type Profile, type Query } from './ap
 export const Me = createContext<Profile>(null!)
 export const useMe = () => { const me = useContext(Me); return { me, canManage: me.role === 'admin' || me.role === 'super_admin', isSuper: me.role === 'super_admin' } }
 
+// Pages open at once with what was loaded before, and refresh behind the scenes
+const seen = new Map<string, unknown[]>()
+export const forget = () => seen.clear()
+const keep = (key: string, rows: unknown[]) => { seen.delete(key); seen.set(key, rows); if (seen.size > 80) seen.delete(seen.keys().next().value!) }
+
 /** Loads a table and keeps it fresh. Old data stays on screen when a refresh fails. */
 export function useList<T>(table: string, q: Query = {}, everyMs = 20000) {
-  const [data, setData] = useState<T[] | null>(null), [error, setError] = useState('')
-  const key = JSON.stringify([table, q]), latest = useRef(key)
+  const key = JSON.stringify([table, q]), [data, setData] = useState<T[] | null>(() => (seen.get(key) as T[]) ?? null), [error, setError] = useState('')
+  const latest = useRef(key)
   latest.current = key
   const reload = useCallback(async () => {
     const [t, query] = JSON.parse(key)
-    try { const r = await db.list<T>(t, query); if (latest.current === key) { setData(r); setError('') } } catch (e) { if (latest.current === key) setError(explain(e)) }
+    try { const r = await db.list<T>(t, query); keep(key, r); if (latest.current === key) { setData(r); setError('') } } catch (e) { if (latest.current === key) setError(explain(e)) }
   }, [key])
-  useEffect(() => { setData(null); reload() }, [reload])
-  useEffect(() => { if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), isDemo ? 3000 : everyMs); return () => clearInterval(i) }, [reload, everyMs])
+  useEffect(() => { setData((seen.get(key) as T[]) ?? null); reload() }, [reload])
+  useEffect(() => { if (!everyMs) return; const i = setInterval(() => document.hidden || reload(), isDemo ? 3000 : everyMs); const back = () => document.hidden || reload(); document.addEventListener('visibilitychange', back); return () => { clearInterval(i); document.removeEventListener('visibilitychange', back) } }, [reload, everyMs])
   return { data, error, reload }
 }
 
@@ -53,23 +58,26 @@ export function Loaded<T>({ q, empty, children }: { q: { data: T[] | null; error
 }
 type Tone = 'good' | 'bad' | 'warn' | 'off'
 export const Tag = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-block rounded px-2 py-0.5 text-sm font-medium whitespace-nowrap ${{ good: 'bg-brand-soft text-brand', bad: 'bg-bad-soft text-bad', warn: 'bg-warn-soft text-warn', off: 'bg-[#eceeeb] text-mute' }[tone]}`}>{children}</span>
-export const DeviceTag = ({ d }: { d: Device }) => d.enrollment_state === 'pending' ? <Tag tone="off">Not enrolled</Tag> : d.enrollment_state === 'revoked' ? <Tag tone="off">Removed</Tag> : d.online ? <Tag tone="good">Online</Tag> : <Tag tone="bad">Offline</Tag>
+// A tablet reports at least every 15 minutes, also while it sleeps. The server calls it offline only later (Settings).
+export const quiet = (d: Device) => d.online && Date.now() - +new Date(d.last_seen_at ?? 0) > 20 * 60000
+export const reporting = (d: Device) => d.online && !quiet(d)
+export const DeviceTag = ({ d }: { d: Device }) => d.enrollment_state === 'pending' ? <Tag tone="off">Not enrolled</Tag> : d.enrollment_state === 'revoked' ? <Tag tone="off">Removed</Tag> : quiet(d) ? <Tag tone="warn">Not reporting</Tag> : d.online ? <Tag tone="good">Online</Tag> : <Tag tone="bad">Offline</Tag>
 export function PolicyTag({ d }: { d: Device }) {
   if (d.enrollment_state !== 'active') return <Tag tone="off">Not enrolled</Tag>
   if (!d.is_device_owner) return <Tag tone="warn">No device control</Tag>
   if (d.policy_state === 'released') return <Tag tone="warn">Rules cleared</Tag>
-  if (d.policy_version !== d.policy_target_version) return <Tag tone="warn">Waiting to apply</Tag>
+  if (d.policy_version !== d.policy_target_version) return reporting(d) ? <Tag tone="warn">Applying</Tag> : <Tag tone="off">When it reconnects</Tag>
   return d.policy_state === 'failed' ? <Tag tone="bad">Partly applied</Tag> : <Tag tone="good">Applied</Tag>
 }
 export const StatusTag = ({ s }: { s: string }) => <Tag tone={({ applied: 'good', failed: 'bad', expired: 'off' } as Record<string, Tone>)[s] ?? 'warn'}>{s[0].toUpperCase() + s.slice(1)}</Tag>
 
 /** A tablet drawn as one: the level is its battery, the colour its state, the amber dot an open alert. */
 export function Slab({ d, big, dark }: { d: Device; big?: boolean; dark?: boolean }) {
-  const on = d.online, lost = !!d.lost_since, off = d.enrollment_state !== 'active'
+  const on = reporting(d), lost = !!d.lost_since, off = d.enrollment_state !== 'active'
   const [frame, fill] = dark ? (lost ? ['border-[#ff9a7d]', 'bg-[#ff9a7d]'] : off ? ['border-dashed border-[#5d8580]', ''] : on ? ['border-[#a9dccf]', 'bg-[#5cc4ae]'] : ['border-[#5d8580]', 'bg-[#416864]']) : lost ? ['border-bad', 'bg-bad'] : off ? ['border-dashed border-[#b3bfba]', ''] : on ? ['border-brand', 'bg-brand'] : ['border-[#8a9691]', 'bg-[#b9c3bf]']
   return <span aria-hidden="true" className={`relative block shrink-0 border-2 p-[3px] ${dark ? 'bg-side' : 'bg-white'} ${frame} ${big ? 'h-24 w-[70px] rounded-[9px]' : 'h-[68px] w-[50px] rounded-[7px]'}`}><span className="flex h-full items-end overflow-hidden rounded-[3px]">{!off && <span className={`w-full transition-[height] duration-700 motion-reduce:transition-none ${fill}`} style={{ height: `${Math.max(4, d.battery ?? 0)}%` }} />}</span>{d.open_alerts > 0 && <span className={`absolute -top-1.5 -right-1.5 size-4 rounded-full border-2 bg-amber ${dark ? 'border-side' : 'border-white'}`} />}</span>
 }
-export const LiveTag = ({ d }: { d: Device }) => d.lost_since ? <Tag tone="bad">Lost mode</Tag> : d.live_now ? <Tag tone="good">Live</Tag> : null
+export const LiveTag = ({ d }: { d: Device }) => d.lost_since ? <Tag tone="bad">Lost mode</Tag> : d.live_now && reporting(d) ? <Tag tone="good">Live</Tag> : null
 
 export const time = (t: string | null) => t ? new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never'
 export function since(t: string | null) {

@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight, Bell, Lock, MessageSquare, RefreshCw } from 'lucide-react'
 import { db, type Alert, type Command, type Device, type DeviceEvent, type Zone } from '../api'
 import MapView from '../MapView'
-import { DeviceTag, Empty, LiveTag, Loaded, Modal, PolicyTag, Slab, commandNames, eventNames, run, since, useList, useMe } from '../ui'
+import { DeviceTag, Empty, LiveTag, Loaded, Modal, PolicyTag, Slab, commandNames, eventNames, quiet, reporting, run, since, useList, useMe } from '../ui'
 import { toPins } from './MapPage'
 
-const filters: [string, string, (d: Device) => boolean][] = [['all', 'All', () => true], ['online', 'Online', d => d.online], ['offline', 'Offline', d => d.enrollment_state === 'active' && !d.online], ['alerts', 'With alerts', d => d.open_alerts > 0]]
+const filters: [string, string, (d: Device) => boolean][] = [['all', 'All', () => true], ['online', 'Online', reporting], ['quiet', 'Not reporting', quiet], ['offline', 'Offline', d => d.enrollment_state === 'active' && !d.online], ['alerts', 'With alerts', d => d.open_alerts > 0]]
 export default function Overview() {
   const devices = useList<Device>('device_overview', { order: 'name' }), zones = useList<Zone>('zones', { order: 'name' }, 60000), alerts = useList<Alert>('alerts', { isNull: 'resolved_at', order: 'created_at', desc: true, limit: 50 })
   const [show, setShow] = useState('all'), [picked, setPicked] = useState('')
-  const all = devices.data ?? [], active = all.filter(d => d.enrollment_state === 'active'), online = active.filter(d => d.online).length, trouble = all.filter(d => d.open_alerts > 0).length
+  const all = devices.data ?? [], active = all.filter(d => d.enrollment_state === 'active'), online = active.filter(reporting).length, trouble = all.filter(d => d.open_alerts > 0).length
   const pins = useMemo(() => toPins(devices.data ?? []), [devices.data])
-  const chosen = all.find(d => d.id === picked) ?? all.find(d => d.open_alerts > 0) ?? all.find(d => d.online) ?? all[0]
+  const chosen = all.find(d => d.id === picked) ?? all.find(d => d.open_alerts > 0) ?? all.find(reporting) ?? all[0]
   const shown = all.filter(filters.find(f => f[0] === show)![2])
   // With several areas in use, the wall is divided by area
   const used = (zones.data ?? []).filter(z => all.some(d => d.zone_id === z.id)), groups: [string, Device[]][] = used.length > 1
@@ -21,8 +21,8 @@ export default function Overview() {
   return <>
     <section aria-label="All tablets" className="-mx-4 -mt-6 mb-5 bg-side text-white sm:-mx-6 lg:rounded-br-[44px]"><div className="grid gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_330px] lg:pr-8">
       <div className="min-w-0"><h1 className="text-3xl font-bold sm:text-4xl">{!devices.data ? 'Loading tablets' : `${online} of ${active.length} tablets online`}</h1><p className="mt-1 text-[#b9d1cc]">{devices.data && (trouble ? `${trouble} ${trouble === 1 ? 'needs' : 'need'} your attention.` : 'Nothing needs your attention.')}</p>
-        <div role="group" aria-label="Filter tablets" className="mt-4 -ml-1 flex flex-wrap gap-1">{filters.map(([k, l, test]) => <button key={k} aria-pressed={show === k} className={`dark-chip ${show === k ? 'dark-chip-on' : ''}`} onClick={() => setShow(k)}>{l}<span className="tabular-nums opacity-75">{all.filter(test).length}</span></button>)}</div>
-        <div className="mt-4 flex max-h-[560px] flex-wrap gap-x-12 gap-y-3 overflow-y-auto">{groups.map(([name, ds]) => <div key={name}>{name && <h2 className="mb-1 text-[#b9d1cc]">{name}</h2>}<ul className="-ml-1 flex flex-wrap gap-1">{ds.map(d => { const on = d.id === chosen?.id; return <li key={d.id}><button aria-pressed={on} title={`${d.name}, ${d.employee_name ?? 'unassigned'}`} className={`flex w-[84px] flex-col items-center gap-1.5 rounded-[6px] px-1 py-2.5 text-center ${on ? 'bg-white/15' : 'hover:bg-white/10'}`} onClick={() => setPicked(d.id)}><Slab d={d} dark /><span className="w-full truncate font-medium">{d.name}</span><span className="-mt-1.5 w-full truncate text-sm text-[#b9d1cc]">{d.lost_since ? 'Lost' : d.enrollment_state !== 'active' ? 'Not enrolled' : d.online ? `${d.battery ?? 0}%` : 'Offline'}</span></button></li> })}</ul></div>)}{devices.data && !shown.length && <p className="py-6 text-[#b9d1cc]">No tablets here.</p>}</div></div>
+        <div role="group" aria-label="Filter tablets" className="mt-4 -ml-1 flex flex-wrap gap-1">{filters.filter(([k, , test]) => k !== 'quiet' || show === k || all.some(test)).map(([k, l, test]) => <button key={k} aria-pressed={show === k} className={`dark-chip ${show === k ? 'dark-chip-on' : ''}`} onClick={() => setShow(k)}>{l}<span className="tabular-nums opacity-75">{all.filter(test).length}</span></button>)}</div>
+        <div className="mt-4 flex max-h-[560px] flex-wrap gap-x-12 gap-y-3 overflow-y-auto">{groups.map(([name, ds]) => <div key={name}>{name && <h2 className="mb-1 text-[#b9d1cc]">{name}</h2>}<ul className="-ml-1 flex flex-wrap gap-1">{ds.map(d => { const on = d.id === chosen?.id; return <li key={d.id}><button aria-pressed={on} title={`${d.name}, ${d.employee_name ?? 'unassigned'}`} className={`flex w-[84px] flex-col items-center gap-1.5 rounded-[6px] px-1 py-2.5 text-center ${on ? 'bg-white/15' : 'hover:bg-white/10'}`} onClick={() => setPicked(d.id)}><Slab d={d} dark /><span className="w-full truncate font-medium">{d.name}</span><span className="-mt-1.5 w-full truncate text-sm text-[#b9d1cc]">{d.lost_since ? 'Lost' : d.enrollment_state !== 'active' ? 'Not enrolled' : quiet(d) ? 'Silent' : d.online ? `${d.battery ?? 0}%` : 'Offline'}</span></button></li> })}</ul></div>)}{devices.data && !shown.length && <p className="py-6 text-[#b9d1cc]">No tablets here.</p>}</div></div>
       {chosen && <Inspector key={chosen.id} d={chosen} alerts={(alerts.data ?? []).filter(a => a.device_id === chosen.id)} area={zones.data?.find(z => z.id === chosen.zone_id)?.name} />}
     </div></section>
     {devices.error && <p role="alert" className="mb-4 text-bad">{devices.error}</p>}

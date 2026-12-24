@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { db, explain, type Device, type Employee, type Policy } from '../api'
-import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, PolicyTag, commandNames, run, since, toast, useList, useMe } from '../ui'
+import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, PolicyTag, commandNames, quiet, reporting, run, since, toast, useList, useMe } from '../ui'
 
 const filters: Record<string, [string, (d: Device) => boolean]> = {
-  all: ['All tablets', () => true], online: ['Online', d => d.online], offline: ['Offline', d => d.enrollment_state === 'active' && !d.online], attention: ['Needs attention', d => d.open_alerts > 0],
+  all: ['All tablets', () => true], online: ['Online', reporting], quiet: ['Not reporting', quiet], offline: ['Offline', d => d.enrollment_state === 'active' && !d.online], attention: ['Needs attention', d => d.open_alerts > 0],
   pending: ['Not enrolled', d => d.enrollment_state === 'pending'], unassigned: ['Unassigned', d => !d.employee_id], revoked: ['Removed', d => d.enrollment_state === 'revoked'],
 }
 export default function Devices() {
