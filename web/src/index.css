@@ -34,8 +34,8 @@ button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not
 .pin-old { border-color: #8a938f; } .pin-old i { background: #b9c3bf; }
 .pin-on { outline: 4px solid #f2a33a; }
 /* A tablet as a solid object: front, back and four edges */
-.t3 { --w: 50px; --h: 68px; --d: 7px; --r: 7px; --edge: #6fa79b; --shell: #a9dccf; --level: #5cc4ae; display: block; width: var(--w); height: var(--h); perspective: 420px; }
-.t3-big { --w: 250px; --h: 158px; --d: 12px; --r: 14px; perspective: 900px; }
+.t3 { --w: 50px; --h: 68px; --d: 10px; --r: 7px; --edge: #5f978b; --shell: #a9dccf; --level: #5cc4ae; display: block; width: var(--w); height: var(--h); perspective: 420px; }
+.t3-big { --w: 250px; --h: 158px; --d: 18px; --r: 14px; perspective: 900px; }
 .t3-off { --edge: #35544f; --shell: #5d8580; --level: #416864; }
 .t3-lost { --edge: #b5553a; --shell: #ff9a7d; --level: #ff9a7d; }
 .t3-body { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx, 6deg)) rotateY(var(--ry, -20deg)) translateZ(var(--lift, 0px)); transition: transform .18s ease-out; }

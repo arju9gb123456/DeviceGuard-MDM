@@ -22,7 +22,7 @@ const devices: Raw[] = rows.map(([battery, zone_id, y, x, s], i) => {
   return {
     id: 'd' + i, name: 'Tab ' + String(i + 1).padStart(2, '0'), asset_tag: 'DG-' + (101 + i), serial: null, notes: null, manufacturer: 'samsung', model: 'SM-X400', android_version: '16',
     employee_id: 'e' + i, own_policy: moving.includes('d' + i) ? 'p2' : null, enrollment_state: 'active', enrolled_at: ago(9000 + i * 800), last_seen_at: ago(s),
-    battery, charging: i === 7, network: 'wifi', free_storage_mb: 61000 + i * 2100, app_version: i === 3 ? '1.0.116' : '1.0.117', is_device_owner: true,
+    battery, charging: i === 7, network: 'wifi', free_storage_mb: 61000 + i * 2100, app_version: i === 3 ? '1.0.120' : '1.0.121', is_device_owner: true,
     location_permission: true, location_enabled: true, policy_version: moving.includes('d' + i) ? 2 : 4, policy_state: 'applied', policy_errors: [], signed_in_name: i < 6 ? employees[i].name : null, signed_in_at: null,
     lat: z.lat + y, lng: z.lng + x, accuracy: 14, blocked_apps: [], allowed_apps: [], zone_id, live: i === 2, lost_since: null, lost_message: null, lost_phone: null, location_at: ago(s),
   }
@@ -64,7 +64,7 @@ function carryOut(c: Command, d: Raw) {
   setTimeout(() => {
     Object.assign(c, { status: 'applied', result: c.type === 'message' ? 'Shown' : c.type === 'reboot' ? 'Restarting' : 'Done', finished_at: ago(0) }); d.last_seen_at = ago(0)
     if (c.type === 'reboot') { event(d.id, 'shutdown'); setTimeout(() => event(d.id, 'boot'), 6000) }
-    if (c.type === 'update') { d.app_version = '1.0.117'; event(d.id, 'app_updated', '1.0.117') }
+    if (c.type === 'update') { d.app_version = '1.0.121'; event(d.id, 'app_updated', '1.0.121') }
     if (c.type === 'clear_restrictions') d.policy_state = 'released'
     if (c.type === 'release') Object.assign(d, { is_device_owner: false, policy_state: 'not_device_owner' })
     if (c.type === 'message') setTimeout(() => { c.result = 'Read' }, 5000)
@@ -74,7 +74,7 @@ function carryOut(c: Command, d: Raw) {
 function join(id: string) {
   const d = devices.find(x => x.id === id); if (!d || d.enrollment_state === 'active') return
   const z = zones.find(x => x.id === d.zone_id) ?? zones[0]
-  Object.assign(d, { enrollment_state: 'active', enrolled_at: ago(0), last_seen_at: ago(0), location_at: ago(0), battery: 100, charging: false, network: 'wifi', free_storage_mb: 88000, model: 'SM-X400', manufacturer: 'samsung', android_version: '16', app_version: '1.0.117', is_device_owner: true, location_permission: true, location_enabled: true, policy_state: 'applied', lat: z.lat + (Math.random() - .5) * .006, lng: z.lng + (Math.random() - .5) * .006, accuracy: 15 })
+  Object.assign(d, { enrollment_state: 'active', enrolled_at: ago(0), last_seen_at: ago(0), location_at: ago(0), battery: 100, charging: false, network: 'wifi', free_storage_mb: 88000, model: 'SM-X400', manufacturer: 'samsung', android_version: '16', app_version: '1.0.121', is_device_owner: true, location_permission: true, location_enabled: true, policy_state: 'applied', lat: z.lat + (Math.random() - .5) * .006, lng: z.lng + (Math.random() - .5) * .006, accuracy: 15 })
   event(id, 'boot'); event(id, 'net_on')
 }
 let beat = 0

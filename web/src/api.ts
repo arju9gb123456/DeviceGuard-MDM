@@ -97,6 +97,6 @@ function supabaseBackend(): Backend {
   }
 }
 /** The app version published with this panel, or null when there is none. */
-export const latestApp: Promise<{ code: number; name: string } | null> = isDemo ? Promise.resolve({ code: 117, name: '1.0.117' }) : fetch(import.meta.env.BASE_URL + 'app/version.json').then(r => r.ok ? r.json() : null).catch(() => null)
+export const latestApp: Promise<{ code: number; name: string } | null> = isDemo ? Promise.resolve({ code: 121, name: '1.0.121' }) : fetch(import.meta.env.BASE_URL + 'app/version.json').then(r => r.ok ? r.json() : null).catch(() => null)
 export const isOlder = (v: string | null, code?: number) => !!v && !!code && +v.split('.').pop()! < code
 export const db: Backend = isDemo ? demo : supabaseBackend()

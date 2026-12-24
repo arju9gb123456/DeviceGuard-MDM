@@ -31,7 +31,7 @@ export const toast = (m: string, bad = false) => push(m, bad)
 export async function run(fn: () => Promise<unknown>, ok: string) { try { await fn(); if (ok) toast(ok); return true } catch (e) { toast(explain(e), true); return false } }
 export function Toasts() {
   const [list, set] = useState<{ id: number; m: string; bad: boolean }[]>([])
-  useEffect(() => { push = (m, bad = false) => { const id = Math.random(); set(l => [...l, { id, m, bad }]); setTimeout(() => set(l => l.filter(x => x.id !== id)), bad ? 7000 : 3500) } }, [])
+  useEffect(() => { push = (m, bad = false) => { const id = Math.random(); set(l => [...l.slice(-1), { id, m, bad }]); setTimeout(() => set(l => l.filter(x => x.id !== id)), bad ? 7000 : 3500) } }, [])
   return <div role="status" className="fixed inset-x-4 bottom-4 z-50 flex flex-col items-center gap-2">{list.map(t => <div key={t.id} className={`max-w-md rounded-md px-4 py-3 text-white shadow-lg ${t.bad ? 'bg-bad' : 'bg-ink'}`}>{t.m}</div>)}</div>
 }
 
