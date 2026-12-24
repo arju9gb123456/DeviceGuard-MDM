@@ -43,7 +43,7 @@ function OpenMap({ selected, pins, path, onPick, onMapClick, follow, areas = non
     layer.current = L.layerGroup().addTo(map.current)
     fitted.current = ''
     const watch = new ResizeObserver(() => map.current.invalidateSize()); watch.observe(el.current!)
-    return () => { watch.disconnect(); map.current.remove() }
+    return () => { watch.disconnect(); Object.assign(map.current, { _animatingZoom: false }).remove() }
   }, [])
   useEffect(() => {
     layer.current.clearLayers()
