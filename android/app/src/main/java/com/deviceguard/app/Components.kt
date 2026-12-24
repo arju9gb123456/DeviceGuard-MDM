@@ -172,7 +172,7 @@ class AgentService : Service() {
                 Intent.ACTION_POWER_DISCONNECTED -> queue.addEvent("charge_off")
                 Intent.ACTION_SHUTDOWN -> queue.addEvent("shutdown")
                 LocationManager.MODE_CHANGED_ACTION -> queue.addEvent(if (getSystemService(LocationManager::class.java).isLocationEnabled) "gps_on" else "gps_off")
-                Intent.ACTION_USER_PRESENT -> { MessageActivity.showIfUnread(context); LostMode(context).refresh() }
+                Intent.ACTION_USER_PRESENT -> { MessageActivity.showIfUnread(context); LostMode(context).refresh(); scope.launch { runCatching { PolicyManager(applicationContext).apply() } } }
             }
             if (intent.action != Intent.ACTION_PACKAGE_ADDED) wake.trySend(Unit)
         }

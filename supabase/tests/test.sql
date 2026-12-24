@@ -134,4 +134,17 @@ do $$ declare j jsonb; n int:=(select count(*) from device_locations); begin per
 do $$ declare n int:=(select count(*) from net.sent); begin update alerts set created_at=now()-interval '5 minutes' where type='left_area' and resolved_at is null; perform run_maintenance(); assert (select count(*) from net.sent)>=n+1 and exists(select 1 from net.sent where body->>'message' like 'Still outside. Left%'); end $$;
 set role authenticated; select set_lost((select id from devices where name='Tab 2'),false); do $$ begin assert (select lost_since is null and lost_phone is null from device_overview where name='Tab 2'); end $$;
 reset role; select run_maintenance();
+-- power off: rule reaches the tablet, alert opens on shutdown, closes on boot, and an ordered restart is no alert
+set role authenticated; update device_policies set block_power_off=true where is_default; reset role;
+do $$ declare d uuid:=(select id from devices where name='Tab 2'); j jsonb; begin
+ delete from device_commands where device_id=d and type='reboot';
+ perform save_events(d, jsonb_build_array(jsonb_build_object('t','shutdown','at',now()-interval '1 minute')));
+ assert exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'shutdown alert';
+ perform save_events(d, jsonb_build_array(jsonb_build_object('t','boot','at',now())));
+ assert not exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'boot closes it';
+ insert into device_commands(device_id,type,status,created_by,expires_at,finished_at) values (d,'reboot','applied',null,now()+interval '1 day',now()+interval '1 minute');
+ perform save_events(d, jsonb_build_array(jsonb_build_object('t','shutdown','at',now()+interval '1 minute')));
+ assert not exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'ordered restart';
+ delete from device_commands where device_id=d and type='reboot';
+ j:=pg_temp.s('{}'); assert (j->'policy'->>'block_power_off')::boolean, 'rule sent'; end $$;
 \echo ALL TESTS PASSED

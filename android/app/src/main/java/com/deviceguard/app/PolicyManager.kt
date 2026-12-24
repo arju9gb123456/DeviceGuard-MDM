@@ -90,6 +90,7 @@ class PolicyManager(private val ctx: Context) {
                 restrict(UserManager.DISALLOW_CONFIG_LOCATION, keep)
             }
         }
+        rule("Power off lock") { PowerLock(ctx).apply(p.optBoolean("block_power_off")) }
         rule("Websites") { blockSites(p.optJSONArray("blocked_sites").toList()) }
         rule("App blocking") { applyApps(p, errors) }
 
@@ -185,6 +186,7 @@ class PolicyManager(private val ctx: Context) {
             if (left.isNotEmpty()) error("still blocked")
         }
         managedRestrictions.forEach { r -> step(r) { dpm.clearUserRestriction(admin, r) } }
+        step("power off lock") { if (!LostMode(ctx).active) PowerLock(ctx).off() }
         step("screen lock") { dpm.requiredPasswordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE }
         step("websites") { blockSites(emptyList()) }
         step("auto lock") { dpm.setMaximumTimeToLock(admin, 0) }

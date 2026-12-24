@@ -93,21 +93,29 @@ class LostActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!LostMode(this).active) { end(); return }
+        pin()
+    }
+
+    /** Repeated while the screen is up: leaving the power off lock takes Android a moment. */
+    private fun pin() {
         val pinned = getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         if (PolicyManager(this).isOwner && !pinned) runCatching { startLockTask() }
     }
 
-    private fun end() { runCatching { stopLockTask() }; finish() }
+    private fun end() {
+        runCatching { stopLockTask() }; finish()
+        Thread { runCatching { PolicyManager(applicationContext).apply() } }.start() // the power off lock comes back
+    }
 
     @Composable
     private fun Screen() {
         val ctx = LocalContext.current
         val mode = remember { LostMode(ctx) }
         var tick by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) { while (true) { delay(1500); if (!mode.active) { end(); break }; tick++ } }
+        LaunchedEffect(Unit) { while (true) { delay(1500); if (!mode.active) { end(); break }; pin(); tick++ } }
         val texts = remember(tick) { Triple(mode.title(), mode.message(), mode.phone()) }
         var asking by remember { mutableStateOf(false) }
-        var pin by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
         var error by remember { mutableStateOf("") }
         var wrong by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
@@ -124,12 +132,12 @@ class LostActivity : ComponentActivity() {
             if (!asking) TextButton({ asking = true }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Unlock with recovery PIN") }
             else Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(20.dp).widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(pin, { pin = it }, label = { Text("Recovery PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(code, { code = it }, label = { Text("Recovery PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                     Button({
                         scope.launch {
-                            val ok = withContext(Dispatchers.IO) { PolicyManager(ctx).checkRecoveryPin(pin).also { if (!it) delay(2000L * (wrong + 1)) } }
-                            pin = ""
+                            val ok = withContext(Dispatchers.IO) { PolicyManager(ctx).checkRecoveryPin(code).also { if (!it) delay(2000L * (wrong + 1)) } }
+                            code = ""
                             if (ok) { mode.dismiss(); end() } else { wrong++; error = "Wrong recovery PIN" }
                         }
                     }) { Text("Unlock") }

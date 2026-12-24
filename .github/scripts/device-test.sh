@@ -35,6 +35,12 @@ grep -q "^OK (" result.txt || { grep -A30 "FATAL EXCEPTION" logcat.txt || true; 
 
 # The app updates itself: no taps, still Device Owner afterwards
 adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
+# "Switching the tablet off" as a rule
+adb shell cmd connectivity airplane-mode enable
+adb logcat -c
+adb shell am instrument -w -e class com.deviceguard.app.PowerTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee power.txt
+adb logcat -d | grep DGTest || true
+grep -q "^OK (" power.txt || { adb logcat -d | grep -iE "LockTask|FATAL" | tail -20 || true; echo "Power off lock failed"; exit 1; }
 # A sleeping tablet still reports (network off: the real server is not touched)
 adb shell dumpsys deviceidle whitelist +com.deviceguard.app
 for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION; do adb shell pm grant com.deviceguard.app android.permission.$p; done
