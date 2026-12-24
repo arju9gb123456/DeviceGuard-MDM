@@ -147,4 +147,35 @@ do $$ declare d uuid:=(select id from devices where name='Tab 2'); j jsonb; begi
  assert not exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'ordered restart';
  delete from device_commands where device_id=d and type='reboot';
  j:=pg_temp.s('{}'); assert (j->'policy'->>'block_power_off')::boolean, 'rule sent'; end $$;
+-- handover page
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
+insert into v select 'hk', get_handover_key();
+set role anon; set request.uid='';
+select pg_temp.fails($$select get_handover_key()$$,'permission denied'); select pg_temp.fails($$select * from handovers$$,'permission denied'); select pg_temp.fails($$select * from handover_config$$,'permission denied');
+select pg_temp.fails($$select handover_tablets('wrong')$$,'bad_link'); select pg_temp.fails($$select start_handover('wrong','{}')$$,'bad_link'); select pg_temp.fails($$select check_handover_key('x')$$,'permission denied');
+do $$ declare k text:=(select val from v where k='hk'); d text; r jsonb; r2 jsonb; b jsonb; n bigint; begin
+ d:=handover_tablets(k)->0->>'id';
+ b:=jsonb_build_object('device_id',d,'from_name',' Ravi ','to_name','Sana','condition','good','accessories','["charger","cable"]'::jsonb,'battery',80);
+ perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"accessories":["gold"]}'),'violates check'); perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"to_name":""}'),'violates check');
+ perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"from_phone":"<b>"}'),'violates check');
+ r:=start_handover(k,b); r2:=start_handover(k,b);
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'photos_missing');
+ insert into storage.objects(bucket_id,name) values ('handovers',(r->>'id')||'/'||(r->>'ticket')||'/1.jpg'),('handovers',(r->>'id')||'/'||(r->>'ticket')||'/2.jpg');
+ perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r2->>'ticket')||'/3.jpg'),'row-level security');
+ perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/7.jpg'),'row-level security');
+ perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''other'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/3.jpg'),'row-level security');
+ assert (select count(*) from storage.objects)=0, 'anon cannot list photos';
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link');
+ n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null;
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'bad_link');
+ perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/4.jpg'),'row-level security'); end $$;
+set role authenticated; set request.uid='00000000-0000-0000-0000-000000000003';
+do $$ begin assert (select count(*) from handovers)=0 and (select count(*) from storage.objects)=0, 'pending user sees nothing'; end $$;
+set request.uid='00000000-0000-0000-0000-000000000002';
+do $$ begin assert (select from_name='Ravi' and array_length(photos,1)=2 from handovers where status='done'); assert (select count(*) from storage.objects)=2; end $$;
+select pg_temp.fails($$select get_handover_key()$$,'not_allowed'); select pg_temp.fails($$update handovers set to_name='xx'$$,'permission denied');
+do $$ declare n int; begin delete from handovers; get diagnostics n=row_count; assert n=0, 'viewer cannot delete'; end $$;
+set request.uid='00000000-0000-0000-0000-000000000001';
+do $$ begin assert get_handover_key(true) <> (select val from v where k='hk'); end $$;
+reset role;
 \echo ALL TESTS PASSED

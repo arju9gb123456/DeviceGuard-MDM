@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, MonitorPlay, Radar, Search, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
+import { ArrowLeftRight, Bell, FileDown, History, LayoutDashboard, LogOut, MapPinned, Menu, MonitorPlay, Radar, Search, Send, Settings as Gear, ShieldCheck, TabletSmartphone, Users } from 'lucide-react'
 import '@fontsource-variable/public-sans'
 import './index.css'
 import { clientDemo, db, demoLink, explain, isDemo, leaveDemo, type Profile, type Settings } from './api'
@@ -16,12 +16,13 @@ import MapPage from './pages/MapPage'
 import Employees from './pages/Employees'
 import Policies from './pages/Policies'
 import { Alerts, AuditLog, Commands } from './pages/Logs'
+import Handovers from './pages/Handovers'
 import Reports from './pages/Reports'
 import SettingsPage from './pages/SettingsPage'
 
 const base = import.meta.env.BASE_URL
 const nav = [
-  ['Tablets', [['/', 'Overview', LayoutDashboard], ['/devices', 'All tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/areas', 'Areas', Radar], ['/employees', 'Employees', Users]]],
+  ['Tablets', [['/', 'Overview', LayoutDashboard], ['/devices', 'All tablets', TabletSmartphone], ['/map', 'Map', MapPinned], ['/areas', 'Areas', Radar], ['/employees', 'Employees', Users], ['/handovers', 'Handovers', ArrowLeftRight]]],
   ['Control', [['/policies', 'Policies', ShieldCheck], ['/commands', 'Commands', Send], ['/alerts', 'Alerts', Bell]]],
   ['Records', [['/reports', 'Reports', FileDown], ['/audit', 'Audit log', History], ['/settings', 'Settings', Gear]]],
 ] as const
@@ -45,7 +46,7 @@ function Shell({ me, out }: { me: Profile; out: () => void }) {
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6"><Routes>
       <Route path="/" element={<Overview />} /><Route path="/devices" element={<Devices />} /><Route path="/devices/:id" element={<DevicePage />} /><Route path="/map" element={<MapPage />} />
       <Route path="/areas" element={<Areas />} /><Route path="/employees" element={<Employees />} /><Route path="/policies" element={<Policies />} /><Route path="/commands" element={<Commands />} /><Route path="/alerts" element={<Alerts />} />
-      <Route path="/reports" element={<Reports />} /><Route path="/audit" element={<AuditLog />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/handovers" element={<Handovers />} /><Route path="/reports" element={<Reports />} /><Route path="/audit" element={<AuditLog />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/" replace />} />
     </Routes></main>
   </div>
 }

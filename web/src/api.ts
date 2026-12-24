@@ -29,6 +29,7 @@ export type Settings = {
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
+export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string }
 export type Query = { eq?: Record<string, unknown>; gte?: [string, string]; lte?: [string, string]; isNull?: string; order?: string; desc?: boolean; limit?: number }
 export interface Backend {
   list<T>(table: string, q?: Query): Promise<T[]>
@@ -36,6 +37,9 @@ export interface Backend {
   update(table: string, ids: string[] | true, patch: object): Promise<void>
   remove(table: string, id: string): Promise<void>
   rpc<T = void>(name: string, args?: object): Promise<T>
+  /** Links to private handover photos, valid for one hour */
+  photos(paths: string[]): Promise<Record<string, string>>
+  removePhotos(paths: string[]): Promise<void>
   session(): Promise<string | null>
   signIn(email: string, password: string): Promise<void>
   signOut(): Promise<void>
@@ -91,6 +95,8 @@ function supabaseBackend(): Backend {
     },
     async remove(table, id) { if (!must(await sb.from(table).delete().eq('id', id).select('id'))?.length) throw new Error('not_allowed') },
     async rpc<T>(name: string, args = {}) { return must(await sb.rpc(name, args)) as T },
+    async photos(paths) { if (!paths.length) return {}; const r = must(await sb.storage.from('handovers').createSignedUrls(paths, 3600)) ?? []; return Object.fromEntries(r.filter(x => x.signedUrl).map(x => [x.path!, x.signedUrl!])) },
+    async removePhotos(paths) { if (paths.length) must(await sb.storage.from('handovers').remove(paths)) },
     async session() { return (await sb.auth.getSession()).data.session?.user.id ?? null },
     async signIn(email, password) { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error },
     async signOut() { await sb.auth.signOut() },

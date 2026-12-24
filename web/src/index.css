@@ -52,10 +52,11 @@ button, select, [role=button] { cursor: pointer; } button:disabled { cursor: not
 .t3-big .t3-level { height: 7px; }
 .t3-glare { position: absolute; inset: -20%; background: linear-gradient(115deg, transparent 40%, #ffffff2e 48%, #ffffff12 56%, transparent 62%); transform: translateX(calc(var(--gx, 30%) - 60%)); transition: transform .18s ease-out; pointer-events: none; }
 .t3-dot { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border: 2px solid #0c3330; border-radius: 50%; background: #f2a33a; transform: translateZ(calc(var(--d) / 2 + 8px)); }
+.tilt { transform: perspective(900px) rotateX(calc(var(--rx, 0deg) * .28)) rotateY(calc(var(--ry, 0deg) * .28)); transition: transform .18s ease-out, box-shadow .18s; } .tilt:hover { box-shadow: 0 16px 30px -14px #0c333080; }
 [data-lean]:hover { --lift: 26px; } [data-lean]:active { --lift: 4px; } .t3-spin .t3-body { animation: t3-turn .7s cubic-bezier(.2, .7, .2, 1); }
 .t3-flip { --ry: 180deg !important; --rx: 0deg !important; } .t3-flip .t3-body { transition-duration: .55s; }
 @keyframes t3-turn { from { transform: rotateX(6deg) rotateY(-200deg); } }
-@media (prefers-reduced-motion: reduce) { .t3-body, .t3-glare, .t3-level { transition: none !important; animation: none !important; } [data-lean] { --rx: 6deg !important; --ry: -20deg !important; } .t3-flip { --ry: 180deg !important; } }
+@media (prefers-reduced-motion: reduce) { .t3-body, .t3-glare, .t3-level { transition: none !important; animation: none !important; } .tilt { transform: none !important; } [data-lean] { --rx: 6deg !important; --ry: -20deg !important; } .t3-flip { --ry: 180deg !important; } }
 /* A row that has just arrived */
 @keyframes arrived { from { background: #cfe6e0; } }
 .arrived { animation: arrived 2.5s ease-out; }

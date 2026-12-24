@@ -111,7 +111,7 @@ const actionNames: Record<string, string> = {
   'devices.insert': 'Added tablet', 'devices.update': 'Changed tablet', 'devices.delete': 'Deleted tablet', 'employees.insert': 'Added employee', 'employees.update': 'Changed employee', 'employees.delete': 'Deleted employee',
   'device_policies.insert': 'Created policy', 'device_policies.update': 'Changed policy', 'device_policies.delete': 'Deleted policy', 'profiles.update': 'Changed user role', 'settings.update': 'Changed settings', 'device.enrolled': 'Tablet enrolled',
   'device.enrollment_code': 'Created enrollment code', 'employee.pin_set': 'Set employee PIN', 'employee.login': 'Employee signed in', 'recovery_pin.set': 'Changed recovery PIN', 'policy.applied': 'Policy applied', 'policy.failed': 'Policy partly applied',
-  'zones.insert': 'Added area', 'zones.update': 'Changed area', 'zones.delete': 'Deleted area', 'push.new_topic': 'Set up phone alerts',
+  'zones.insert': 'Added area', 'zones.update': 'Changed area', 'zones.delete': 'Deleted area', 'push.new_topic': 'Set up phone alerts', 'handover.added': 'Tablet handed over', 'handover.new_link': 'Replaced the handover link',
   'policy.released': 'Rules cleared', 'policy.not_device_owner': 'No device control', 'policy.unknown': 'Policy not applied yet',
 }
 export function actionName(a: string) {
@@ -124,6 +124,13 @@ export const alertNames: Record<string, string> = { left_area: 'Left the area', 
 export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated', area_out: 'Left the area', area_in: 'Back in the area' }
 
 type Cell = string | number | boolean | null | undefined
+/** An Excel file with pictures in it. Row 0 is the first row under the headings; columns count from 0. */
+export async function excel(name: string, head: string[], rows: Cell[][], pictures: { row: number; column: number; content: Blob; width: number; height: number }[], rowHeight: number) {
+  const { default: write } = await import('write-excel-file/browser')
+  const data = [head.map(value => ({ value, fontWeight: 'bold' as const })), ...rows.map(r => r.map(c => ({ value: c === '' || c == null ? undefined : typeof c === 'string' && /^[=+\-@\t\r]/.test(c) ? `'${c}` : c, height: rowHeight, alignVertical: 'center' as const, wrap: true })))]
+  await write(data as never, { columns: head.map(h => ({ width: /^(Front|Back|Photo)/.test(h) ? 23 : h === 'No.' || h === 'ID' || h === 'Battery %' ? 10 : h === 'Remarks' ? 34 : 19 })), stickyRowsCount: 1,
+    images: pictures.map(p => ({ content: p.content, contentType: 'image/jpeg', width: p.width, height: p.height, dpi: 96, anchor: { row: p.row + 2, column: p.column + 1 }, offsetX: 3, offsetY: 3 })) } as never).toFile(`${name}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
 export async function download(name: string, kind: 'csv' | 'xlsx', head: string[], rows: Cell[][]) {
   const file = `${name}-${new Date().toISOString().slice(0, 10)}.${kind}`
   // Text starting with = + - @ could run as a formula in Excel

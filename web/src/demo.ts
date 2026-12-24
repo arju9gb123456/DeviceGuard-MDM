@@ -1,5 +1,5 @@
 // Sample data so the panel can be tried without a server. Changes disappear on reload.
-import type { Alert, Audit, Backend, Command, Device, Employee, Loc, Policy, Profile, Query, Settings, Zone, DeviceEvent } from './api'
+import type { Handover, Alert, Audit, Backend, Command, Device, Employee, Loc, Policy, Profile, Query, Settings, Zone, DeviceEvent } from './api'
 const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 // The module is always bundled; only a demo may run its clock
 const isDemoRun = () => sessionStorage.getItem('dg_demo') === '1' || !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_KEY
@@ -41,6 +41,10 @@ const audit: Audit[] = [
 ]
 const locations: Loc[] = devices.filter(d => d.lat).flatMap((d, i) => Array.from({ length: 24 }, (_, n) => ({ id: i * 100 + n, device_id: d.id, lat: d.lat! + Math.sin(n / 3 + i) * 0.0011 * n, lng: d.lng! - n * 0.0013 + Math.cos(n) * 0.0007, accuracy: 9 + (n % 5) * 4, recorded_at: ago(5 + n * 15) })))
 const apps = ['com.google.android.youtube|YouTube', 'com.dts.freefireth|Free Fire', 'com.whatsapp|WhatsApp', 'com.android.chrome|Chrome', 'com.google.android.apps.maps|Maps', 'com.instagram.android|Instagram', 'com.google.android.gm|Gmail', 'com.sec.android.app.camera|Camera'].map(s => ({ p: s.split('|')[0], n: s.split('|')[1] }))
+// Drawn stand-ins for real photos: front or back, with a crack when damaged
+const picture = (name: string) => { const [tab, side, state] = name.split('|'); return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640"><rect width="900" height="640" fill="${side === 'f' ? '#c9b79c' : '#b9a78c'}"/><path d="M0 470h900M0 160h900M300 0v160M620 470v170M180 160v310" stroke="#a89474" stroke-width="5"/><g transform="rotate(${side === 'f' ? -4 : 5} 450 320)"><rect x="130" y="110" width="640" height="420" rx="30" fill="#0008" transform="translate(12 16)"/><rect x="130" y="110" width="640" height="420" rx="30" fill="${side === 'f' ? '#101c1b' : '#8fa39d'}"/>${side === 'f' ? `<rect x="158" y="138" width="584" height="364" rx="10" fill="#0b5d57"/><text x="450" y="345" font-family="sans-serif" font-weight="700" font-size="74" fill="#fff" text-anchor="middle">${tab}</text>` : '<circle cx="195" cy="178" r="30" fill="#22302e"/><circle cx="195" cy="178" r="13" fill="#4d6a70"/>'}${state === 'damaged' ? '<path d="m700 120-70 120 60 40-110 80 40 40-90 90M630 240l-130-20M580 360l-140 10" stroke="#fff" stroke-width="5" fill="none"/>' : state === 'marks' ? '<path d="m560 190 110 60M540 230l90 50" stroke="#ffffffaa" stroke-width="5"/>' : ''}</g></svg>`) }
+const handovers: Handover[] = ([['Tab 05', 'Karan Mehta', 'E05', 'Aman Tiwari', 'E07', 'good', 'charger,cable,cover', 82, '', 90], ['Tab 09', 'Faiz Ansari', 'E09', 'Imran Ali', 'E03', 'marks', 'charger,cable', 47, 'Scratch near the camera.', 1500], ['Tab 02', 'Sana Khan', 'E02', 'Ravi Verma', 'E01', 'good', 'charger,cable,pen', 91, '', 3100], ['Tab 10', 'Meera Nair', 'E10', 'Pooja Sahu', 'E06', 'damaged', 'cable', 22, 'Fell from the rack. The screen is cracked but touch still works.', 6200]] as const)
+  .map(([tablet, from_name, from_code, to_name, to_code, condition, parts, battery, remarks, m], i) => ({ id: 'h' + i, no: 4 - i, device_id: null, tablet, from_name, from_code, from_phone: '', to_name, to_code, to_phone: '', condition, accessories: parts.split(','), battery, remarks, photos: ['f', 'b'].map(s => `${tablet}|${s}|${condition}`), status: 'done', created_at: ago(m) }))
 const profiles: Profile[] = [{ id: 'me', email: 'you@demo', full_name: 'Demo admin', role: 'super_admin' }, { id: 'u2', email: 'manager@demo', full_name: 'Store manager', role: 'viewer' }]
 const deviceEvents: DeviceEvent[] = devices.filter(d => d.model).flatMap((d, i) => ([['boot', '', 420], ['net_on', '', 419], ['charge_on', '', 300], ['charge_off', '', 200], ['app_added', 'Instagram', 95], ['net_off', '', 50], ['net_on', '', 47]] as [string, string, number][]).map(([type, detail, m], n) => ({ id: i * 10 + n, device_id: d.id, type, detail, at: ago(Math.max(4, m + ((i * 37) % 90) - 45)) })))
 let pin = false, push: { topic: string; types: string[] } | null = null
@@ -52,7 +56,7 @@ const view = (): Device[] => devices.map(d => {
 })
 const tables: Record<string, () => unknown[]> = {
   device_overview: view, employees: () => employees, device_policies: () => policies, device_commands: () => commands, alerts: () => alerts, audit_logs: () => audit, device_locations: () => locations,
-  settings: () => [settings], zones: () => zones, device_events: () => deviceEvents, profiles: () => profiles, device_apps: () => devices.filter(d => d.model).map(d => ({ device_id: d.id, apps })),
+  handovers: () => handovers, settings: () => [settings], zones: () => zones, device_events: () => deviceEvents, profiles: () => profiles, device_apps: () => devices.filter(d => d.model).map(d => ({ device_id: d.id, apps })),
 }
 const raw = (t: string) => (t === 'devices' ? devices : tables[t]()) as unknown as Record<string, unknown>[]
 const fix = (t: string, r: object) => { const o = { ...r } as Record<string, unknown>; if (t === 'devices' && 'policy_id' in o) { o.own_policy = o.policy_id; delete o.policy_id } return o }
@@ -109,9 +113,12 @@ export const demo: Backend = {
     for (const r of raw(t)) if (ids === true || ids.includes(r.id as string)) { Object.assign(r, fix(t, patch)); if (t === 'device_policies') r.version = (r.version as number) + 1; log(t + '.update', t === 'devices' ? (r.id as string) : null, { name: r.name }) }
   },
   async remove(t, id) { const a = raw(t); a.splice(a.findIndex(r => r.id === id), 1); log(t + '.delete') },
+  async photos(paths) { return Object.fromEntries(paths.map(p => [p, picture(p)])) },
+  async removePhotos() {},
   async rpc<T>(name: string, a: any = {}) {
     let out: unknown
-    if (name === 'issue_enrollment_code') { out = 'K7M2X-9QHTB'; log('device.enrollment_code', a.p_device); setTimeout(() => join(a.p_device), 6000) }
+    if (name === 'get_handover_key') out = 'demo-link'
+    else if (name === 'issue_enrollment_code') { out = 'K7M2X-9QHTB'; log('device.enrollment_code', a.p_device); setTimeout(() => join(a.p_device), 6000) }
     else if (name === 'has_recovery_pin') out = pin
     else if (name === 'set_recovery_pin') { if (a.p_pin.length < 8) throw new Error('recovery_pin_min_8'); pin = true; log('recovery_pin.set') }
     else if (name === 'send_command') { const ok = devices.filter(d => a.p_devices.includes(d.id) && d.enrollment_state === 'active'); ok.forEach(d => { const c: Command = { id: uid(), device_id: d.id, type: a.p_type, payload: a.p_payload ?? {}, status: 'pending', result: null, created_at: ago(0), finished_at: null }; commands.unshift(c); log('command.' + a.p_type, d.id); if (alive(d)) carryOut(c, d) }); out = ok.length }

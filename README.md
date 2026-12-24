@@ -39,6 +39,8 @@ Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak re
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
+**Handover page:** Panel > Handovers > **Link for employees**. Employee bina login ke tablet dene-lene ki entry aur photos daalte hain. Link mein secret code hota hai; galat haath mein jaye to **Replace link** dabao. Photos private hain (Storage bucket `handovers`), sirf panel ke login se khulti hain.
+
 **Client demo:** `https://<panel>/?demo`. 10 sample tablets, bina login. Asli tablets ya server se koi connection nahi, isliye client kuch bhi daba sakta hai.
 
 ## 3. APK banana

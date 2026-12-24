@@ -1,0 +1,38 @@
+@import "tailwindcss";
+@theme { --font-sans: "Mukta", system-ui, sans-serif; --color-ink: #14211f; --color-mute: #566360; --color-line: #d6ddd9; --color-deep: #0c3330; --color-teal: #0b5d57; --color-mint: #7fe0ca; --color-amber: #f2a33a; --color-bad: #a83a1c; }
+html { background: #0c3330; } body { min-height: 100dvh; color: var(--color-ink); font-size: 17px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+button, select, label { cursor: pointer; } button:disabled { cursor: progress; }
+:focus-visible { outline: 3px solid var(--color-amber); outline-offset: 2px; }
+@layer components {
+  .in { @apply w-full min-h-12 rounded-lg border border-[#aebab5] bg-white px-3.5 text-[17px]; } .in[aria-invalid=true] { @apply border-bad; }
+  .go { @apply inline-flex min-h-13 items-center justify-center gap-2 rounded-l-lg rounded-r-full bg-teal px-7 text-lg font-bold text-white hover:bg-[#094b46] disabled:opacity-60; }
+  .plain { @apply inline-flex min-h-13 items-center justify-center gap-2 rounded-lg px-4 font-medium text-teal hover:bg-[#e3efec]; }
+}
+/* ---- The stage ---- */
+.stage { --drag: 0deg; --tx: 0deg; --ty: 0deg; --w: min(46cqw, 330px); --h: calc(var(--w) * .66); --d: calc(var(--w) * .055); --go: calc((50cqw - var(--w) / 2 - 10px)); position: relative; container-type: size; height: 100%; overflow: hidden; perspective: 1000px; perspective-origin: 50% 20%; touch-action: pan-y; user-select: none; cursor: grab; background: radial-gradient(90% 70% at 50% 38%, #1c5a52, #0c3330 72%); }
+.stage.held { cursor: grabbing; }
+.floor { position: absolute; inset: auto 0 6% 0; height: 62cqh; transform: rotateX(70deg); transform-origin: 50% 100%; }
+.pad { position: absolute; bottom: 24%; width: 40cqw; max-width: 330px; aspect-ratio: 1; border-radius: 50%; border: 5px solid; transition: opacity .8s, box-shadow .8s; }
+.pad-from { left: 4cqw; border-color: #f2a33a; box-shadow: 0 0 60px #f2a33a55, inset 0 0 60px #f2a33a33; opacity: calc(.95 - (var(--at) + 1) * .3); } .pad-to { right: 4cqw; border-color: #7fe0ca; box-shadow: 0 0 60px #7fe0ca55, inset 0 0 60px #7fe0ca33; opacity: calc(.4 + (var(--at) + 1) * .3); }
+.lane { position: absolute; left: 30cqw; right: 30cqw; bottom: calc(24% + 18cqw); height: 6px; background: repeating-linear-gradient(90deg, #ffffff4d 0 18px, transparent 18px 34px); }
+.mover { position: absolute; left: 50%; top: 40%; width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); transform-style: preserve-3d; transform: translateX(calc(var(--at) * var(--go) * .82)); transition: transform 1s cubic-bezier(.3, .8, .25, 1); }
+.shade { position: absolute; left: 8%; right: 8%; top: 118%; height: 26px; border-radius: 50%; background: #04100f; opacity: .55; filter: blur(12px); }
+.slate { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(calc(8deg + var(--ty))) rotateY(calc(var(--face) + var(--tx) + var(--drag))); transition: transform .9s cubic-bezier(.3, .8, .25, 1); } .held .slate { transition: none; } .stage:hover .slate { transition-duration: .35s; }
+.slate-front, .slate-back { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--w) * .055); backface-visibility: hidden; }
+.slate-front { transform: translateZ(calc(var(--d) / 2)); padding: 3%; background: #0a1514; border: 2px solid #b9cfc9; } .slate-back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: linear-gradient(130deg, #a9bdb8, #6d8781 60%, #8ba39d); border: 2px solid #c9d9d5; }
+.slate-back img, .slate-front img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; } .slate-back span { position: absolute; right: 7%; bottom: 7%; font-weight: 600; color: #0c3330; font-size: clamp(12px, 4.4cqw, 20px); }
+.lens { position: absolute; top: 8%; left: 5%; width: 11%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 38% 35%, #6f8f94, #101d1c 45%); border: 3px solid #d9e5e2; }
+.glass { position: relative; display: flex; height: 100%; flex-direction: column; justify-content: center; gap: 9%; padding: 0 9%; border-radius: 4px; color: #fff; background: linear-gradient(150deg, #0f716a, #0b3f3b); } .glass b { font-size: clamp(16px, 7cqw, 38px); line-height: 1.15; }
+.charge { display: block; height: 7px; border-radius: 4px; background: #ffffff33; } .charge i { display: block; height: 100%; border-radius: 4px; background: #f2a33a; transition: width .4s; }
+.shine { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 42%, #ffffff30 49%, #ffffff10 57%, transparent 63%); pointer-events: none; }
+.edge { position: absolute; background: #8fa9a3; } .e-l, .e-r { top: 5%; bottom: 5%; left: 50%; width: var(--d); margin-left: calc(var(--d) / -2); } .e-t, .e-b { left: 4%; right: 4%; top: 50%; height: var(--d); margin-top: calc(var(--d) / -2); }
+.e-r { transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 1px)); } .e-l { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2 - 1px)); } .e-t { transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 1px)); } .e-b { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - 1px)); }
+.who { position: absolute; bottom: 12px; max-width: 46cqw; line-height: 1.25; color: #fff; pointer-events: none; } .who span { display: block; font-size: 15px; } .who b { display: block; overflow: hidden; font-size: clamp(18px, 3.4cqw, 28px); text-overflow: ellipsis; white-space: nowrap; }
+.who-from { left: 18px; } .who-from span { color: #ffc98a; } .who-to { right: 18px; text-align: right; } .who-to span { color: #7fe0ca; }
+.hint { display: none; } @media (hover: hover) and (min-width: 1024px) { .hint { display: block; position: absolute; top: 74px; left: 0; right: 0; text-align: center; color: #a9c9c2; } }
+.stage-done .slate { animation: land 1.3s cubic-bezier(.2, .7, .2, 1); } .stage-done .pad-to { opacity: 1; box-shadow: 0 0 110px #7fe0caaa, inset 0 0 90px #7fe0ca88; }
+@keyframes land { from { transform: translateY(-60px) rotateX(8deg) rotateY(-382deg); } }
+@container (max-height: 320px) { .floor { bottom: 22%; } .mover { top: 42%; } }
+/* ---- Cards that lean towards the pointer ---- */
+.lean { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--up, 0)); transition: transform .2s ease-out, box-shadow .2s, border-color .2s; } @media (hover: hover) { .lean:hover { --up: -4px; box-shadow: 0 14px 28px -12px #0c333066; } }
+@media (prefers-reduced-motion: reduce) { .mover, .slate, .lean, .pad { transition: none !important; animation: none !important; } .lean { transform: none !important; } }

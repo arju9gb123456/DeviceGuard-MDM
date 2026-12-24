@@ -1,0 +1,24 @@
+const hi = {
+  title: 'टैबलेट हैंडओवर', give: 'दे रहे हैं', take: 'ले रहे हैं', other: 'English', steps: ['टैबलेट और लोग', 'फोटो', 'हालत', 'जाँचें और भेजें'],
+  tablet: 'कौन सा टैबलेट?', choose: 'टैबलेट चुनें', name: 'पूरा नाम', code: 'कर्मचारी ID', phone: 'मोबाइल नंबर', optional: 'ज़रूरी नहीं', from: 'टैबलेट कौन दे रहा है?', to: 'टैबलेट कौन ले रहा है?',
+  photoTitle: 'टैबलेट की फोटो लें', photoHelp: 'स्क्रीन चालू रखें। पूरा टैबलेट फोटो में दिखना चाहिए।', front: 'आगे की फोटो', back: 'पीछे की फोटो', extra: 'और फोटो', extraHelp: 'खरोंच, टूट-फूट या चार्जर', tap: 'फोटो खींचें', again: 'दोबारा लें', remove: 'हटाएँ', working: 'फोटो तैयार हो रही है...',
+  condition: 'टैबलेट की हालत कैसी है?', good: 'सही है', goodHelp: 'कोई निशान नहीं', marks: 'हल्के निशान', marksHelp: 'खरोंच है, पर चलता है', damaged: 'टूटा या खराब', damagedHelp: 'नीचे लिखें क्या हुआ',
+  accessories: 'साथ में क्या-क्या दिया?', charger: 'चार्जर', cable: 'केबल', cover: 'कवर', pen: 'पेन', battery: 'बैटरी', remarks: 'कुछ और बताना है?', remarksDamaged: 'क्या खराब है?', remarksHint: 'जैसे: दाएँ कोने पर खरोंच',
+  next: 'आगे', prev: 'पीछे', send: 'हैंडओवर दर्ज करें', sending: 'भेज रहे हैं...', agree: 'दोनों ने टैबलेट साथ में देख लिया है और ऊपर की जानकारी सही है।', edit: 'बदलें', nothing: 'कुछ नहीं',
+  needTablet: 'टैबलेट चुनें।', needFrom: 'देने वाले का पूरा नाम लिखें।', needTo: 'लेने वाले का पूरा नाम लिखें।', same: 'देने वाले और लेने वाले का नाम एक ही है।', badPhone: 'मोबाइल नंबर में सिर्फ़ अंक लिखें।', needPhotos: 'आगे और पीछे, दोनों फोटो ज़रूरी हैं।', needCondition: 'टैबलेट की हालत चुनें।', needRemarks: 'लिखें कि क्या खराब है।', needAgree: 'भेजने से पहले सही का निशान लगाएँ।', badPhoto: 'यह फोटो नहीं खुली। दोबारा फोटो लें।',
+  done: 'हैंडओवर दर्ज हो गया', number: 'एंट्री नंबर', now: 'अब यह टैबलेट इनके पास है:', another: 'एक और हैंडओवर', keep: 'एंट्री नंबर का स्क्रीनशॉट रख लें।',
+  badLink: 'यह लिंक अब काम नहीं करता। अपने IT विभाग से नया लिंक लें।', offline: 'इंटरनेट नहीं मिला। जानकारी यहीं सुरक्षित है, दोबारा कोशिश करें।', failed: 'दर्ज नहीं हो पाया। दोबारा कोशिश करें।', busy: 'अभी बहुत ज़्यादा एंट्री आ रही हैं। थोड़ी देर बाद कोशिश करें।', gone: 'यह टैबलेट अब सूची में नहीं है। दूसरा चुनें।', loading: 'खुल रहा है...', turn: 'टैबलेट घुमाने के लिए खींचें', demo: 'यह डेमो है। कुछ भी सेव नहीं होता।', retry: 'दोबारा कोशिश करें', privacy: 'नाम, नंबर और फोटो सिर्फ़ आपकी कंपनी का एडमिन देख सकता है।',
+}
+export type Words = typeof hi
+const en: Words = {
+  title: 'Tablet handover', give: 'Giving', take: 'Taking', other: 'हिंदी', steps: ['Tablet and people', 'Photos', 'Condition', 'Check and send'],
+  tablet: 'Which tablet?', choose: 'Choose the tablet', name: 'Full name', code: 'Employee ID', phone: 'Mobile number', optional: 'optional', from: 'Who is giving the tablet?', to: 'Who is taking the tablet?',
+  photoTitle: 'Take photos of the tablet', photoHelp: 'Keep the screen on. The whole tablet should be in the photo.', front: 'Front', back: 'Back', extra: 'More photos', extraHelp: 'Scratches, damage or the charger', tap: 'Take photo', again: 'Take again', remove: 'Remove', working: 'Preparing the photo...',
+  condition: 'What condition is it in?', good: 'Good', goodHelp: 'No marks', marks: 'Light marks', marksHelp: 'Scratched, but works', damaged: 'Damaged', damagedHelp: 'Write what happened below',
+  accessories: 'What was given with it?', charger: 'Charger', cable: 'Cable', cover: 'Cover', pen: 'Pen', battery: 'Battery', remarks: 'Anything else to add?', remarksDamaged: 'What is damaged?', remarksHint: 'For example: scratch on the right corner',
+  next: 'Next', prev: 'Back', send: 'Record handover', sending: 'Sending...', agree: 'Both of us checked the tablet together, and the details above are correct.', edit: 'Change', nothing: 'Nothing',
+  needTablet: 'Choose the tablet.', needFrom: 'Write the full name of the person giving it.', needTo: 'Write the full name of the person taking it.', same: 'Both names are the same.', badPhone: 'Use only digits in the mobile number.', needPhotos: 'The front and back photos are both needed.', needCondition: 'Choose the condition.', needRemarks: 'Write what is damaged.', needAgree: 'Tick the box before sending.', badPhoto: 'This photo could not be opened. Take it again.',
+  done: 'Handover recorded', number: 'Entry number', now: 'The tablet is now with', another: 'Another handover', keep: 'Keep a screenshot of the entry number.',
+  badLink: 'This link no longer works. Ask your IT department for a new one.', offline: 'No internet. Your details are still here, so try again.', failed: 'It was not recorded. Try again.', busy: 'Too many entries right now. Try again a little later.', gone: 'This tablet is no longer in the list. Choose another.', loading: 'Opening...', turn: 'Drag to turn the tablet', demo: 'This is a demo. Nothing is saved.', retry: 'Try again', privacy: 'Only your company\'s admin can see the names, numbers and photos.',
+}
+export const words = { hi, en }
