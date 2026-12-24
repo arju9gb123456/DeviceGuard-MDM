@@ -53,7 +53,9 @@ Pehle sirf **1 test tablet** par karo.
 2. Settings > Accounts se saare accounts hatao (Google, Samsung, WhatsApp, Microsoft...).
 3. Secure Folder ka data bahar nikaal ke use hatao. Work Profile aur extra users bhi hatao.
 4. Developer options > USB debugging on karo aur laptop se jodo.
-5. Laptop par, **setup build** se (`https://<panel>/app/setup.apk`):
+5. Laptop par: `powershell -ExecutionPolicy Bypass -File tools\setup-tablet.ps1`. Script USB par lage sab tablets check karti hai, setup build install karti hai, Device Owner set karti hai aur permissions deti hai. Kuch raste mein ho to batati hai kya hatana hai.
+
+   Haath se karna ho to **setup build** se (`https://<panel>/app/setup.apk`):
 
 ```
 adb install -r -t setup.apk
