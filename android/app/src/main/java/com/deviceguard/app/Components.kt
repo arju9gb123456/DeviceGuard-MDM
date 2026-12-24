@@ -227,7 +227,7 @@ class AgentService : Service() {
         val power = getSystemService(PowerManager::class.java)
         while (true) {
             Agent.hold(this)
-            val result = try { SyncEngine(this).run() } finally { Agent.letGo() }
+            val result = try { SyncEngine(this).run().also { if (it == null) runCatching { Updater(this).automatic() } } } finally { Agent.letGo() }
             if (result == "device_revoked") { Agent.stop(this); return }
             Agent.scheduleWake(this)
             val live = SyncEngine(this).live()

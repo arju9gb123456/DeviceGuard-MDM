@@ -260,6 +260,7 @@ class SyncEngine(private val ctx: Context) {
                 s.outside = false; s.lostDismissed = null
                 s.secret = r.getString("secret"); s.deviceId = r.getString("device_id")
                 s.consent = true; s.revoked = false; s.lastError = null; s.lastApps = 0; s.lastSync = System.currentTimeMillis()
+                s.updateChecked = System.currentTimeMillis() - 6 * 3_600_000L + 120_000 // first look for a new version two minutes from now
             }
         }
 

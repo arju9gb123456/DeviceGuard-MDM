@@ -51,6 +51,14 @@ adb logcat -d | grep DGTest || true
 adb shell cmd connectivity airplane-mode disable
 grep -q "^OK (" wake.txt || { adb logcat -d | grep -A25 "FATAL EXCEPTION" || true; echo "Sleeping tablet did not report"; exit 1; }
 echo "SLEEP REPORT OK"
+# Finds the published version and installs it without a command
+sleep 15
+adb shell am instrument -w -e class com.deviceguard.app.AutoUpdateTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner || true
+sleep 8
+adb shell dumpsys package com.deviceguard.app | grep -m1 versionName | tee auto.txt
+adb shell dpm list-owners | tee owners0.txt
+! grep -q "versionName=1.0.100" auto.txt && grep -q "com.deviceguard.app" owners0.txt || { adb logcat -d | grep -iE "PackageInstaller|INSTALL_FAILED|DGTest" | tail -20; echo "Automatic update failed"; exit 1; }
+echo "AUTO-UPDATE OK"
 adb push next.apk /data/local/tmp/next.apk && adb shell chmod 644 /data/local/tmp/next.apk
 adb logcat -c
 adb shell am instrument -w -e class com.deviceguard.app.UpdateTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner || true

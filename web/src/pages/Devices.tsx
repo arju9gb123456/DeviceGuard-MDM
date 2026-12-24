@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { db, explain, type Device, type Employee, type Policy } from '../api'
+import { db, explain, isOlder, latestApp, type Device, type Employee, type Policy } from '../api'
 import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, PolicyTag, commandNames, quiet, reporting, run, since, toast, useList, useMe } from '../ui'
 
 const filters: Record<string, [string, (d: Device) => boolean]> = {
@@ -12,6 +12,9 @@ export default function Devices() {
   const q = useList<Device>('device_overview', { order: 'name' }), policies = useList<Policy>('device_policies', { order: 'name' }, 0), { canManage } = useMe()
   const [params, setParams] = useSearchParams(), show = params.get('show') ?? 'all', [find, setFind] = useState(''), [picked, setPicked] = useState<string[]>([]), [adding, setAdding] = useState(false), [bulk, setBulk] = useState('')
   const rows = (q.data ?? []).filter((filters[show] ?? filters.all)[1]).filter(d => `${d.name} ${d.asset_tag ?? ''} ${d.employee_name ?? ''} ${d.model ?? ''}`.toLowerCase().includes(find.toLowerCase()))
+  const [latest, setLatest] = useState<{ code: number; name: string } | null>(null), [updating, setUpdating] = useState(false)
+  useEffect(() => { latestApp.then(setLatest) }, [])
+  const old = (q.data ?? []).filter(d => d.enrollment_state === 'active' && d.is_device_owner && isOlder(d.app_version, latest?.code))
   const chosen = rows.filter(d => picked.includes(d.id)), ids = chosen.map(d => d.id)
   const apply = async () => {
     if (bulk.startsWith('policy:')) await run(() => db.update('devices', ids, { policy_id: bulk.slice(7) || null }), `Policy changed for ${ids.length} tablets`)
@@ -20,6 +23,7 @@ export default function Devices() {
   }
   const label = bulk.startsWith('policy:') ? `Use policy "${policies.data?.find(p => p.id === bulk.slice(7))?.name ?? 'default'}"` : commandNames[bulk]
   return <><Head title="Tablets">{canManage && <button className="btn btn-main" onClick={() => setAdding(true)}><Plus size={18} />Add tablet</button>}</Head>
+    {canManage && old.length > 0 && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[6px] bg-side px-4 py-3 text-white"><p><b className="font-semibold">{old.length} {old.length === 1 ? 'tablet has' : 'tablets have'} an older app.</b> Version {latest!.name} installs over the internet, without a cable. Tablets that are off get it later.</p><button className="btn text-ink" onClick={() => setUpdating(true)}>Update {old.length === 1 ? old[0].name : `all ${old.length}`}</button></div>}
     <div className="card"><div className="flex flex-wrap gap-2 border-b border-line p-3">
       <input className="field max-w-xs" aria-label="Search tablets" placeholder="Name, tag or employee" value={find} onChange={e => setFind(e.target.value)} />
       <div role="group" aria-label="Filter" className="flex flex-wrap gap-1.5">{Object.entries(filters).map(([k, [l, test]]) => { const n = (q.data ?? []).filter(test).length; return (n > 0 || k === 'all' || k === show) && <button key={k} type="button" aria-pressed={show === k} className={`chip ${show === k ? 'chip-on' : ''}`} onClick={() => setParams(k === 'all' ? {} : { show: k })}>{l}<span className="tabular-nums opacity-70">{n}</span></button> })}</div>
@@ -32,6 +36,7 @@ export default function Devices() {
         <td><Link className="font-medium text-brand hover:underline" to={'/devices/' + d.id}>{d.name}</Link><span className="block text-sm whitespace-nowrap text-mute">{[d.asset_tag, d.model].filter(Boolean).join(', ')}</span></td><td><DeviceTag d={d} /> <LiveTag d={d} /></td><td className="whitespace-nowrap">{d.employee_name ?? <span className="text-mute">Unassigned</span>}</td>
         <td className="tabular-nums">{d.battery == null ? '-' : `${d.battery}%`}{d.charging && <span className="block text-sm text-mute">Charging</span>}</td><td className="whitespace-nowrap">{since(d.last_seen_at)}</td><td><PolicyTag d={d} /><span className="mt-1 block text-sm whitespace-nowrap text-mute">{d.policy_name}</span></td></tr>)}</tbody></table>}</Loaded></div></div>
     {adding && <AddDevice names={(q.data ?? []).map(d => d.name)} onClose={() => { setAdding(false); q.reload() }} />}
+    {updating && <Confirm title={`Update ${old.length} ${old.length === 1 ? 'tablet' : 'tablets'} to ${latest!.name}?`} text="DeviceGuard closes for a moment on each tablet while it installs. Everything else keeps running." action="Update" onYes={() => run(async () => { const n = await db.rpc<number>('send_command', { p_devices: old.map(d => d.id), p_type: 'update' }); toast(`Update sent to ${n} tablets`) }, '')} onClose={() => setUpdating(false)} />}
     {bulk && <Confirm title={`${label}?`} text={`This affects ${chosen.length} tablets: ${chosen.slice(0, 6).map(d => d.name).join(', ')}${chosen.length > 6 ? ` and ${chosen.length - 6} more` : ''}.${bulk.startsWith('policy:') ? ' Try a new policy on one tablet first.' : ''}`} action="Yes, continue" onYes={apply} onClose={() => setBulk('')} />}
   </>
 }

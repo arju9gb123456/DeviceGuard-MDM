@@ -46,6 +46,9 @@ class Store(ctx: Context) {
     var updateStarted: Long
         get() = p.getLong("update_started", 0)
         set(v) = p.edit().putLong("update_started", v).apply()
+    var updateChecked: Long
+        get() = p.getLong("update_checked", 0)
+        set(v) = p.edit().putLong("update_checked", v).apply()
     var lostDismissed: String? by Str("lost_dismissed")
     var consent: Boolean
         get() = p.getBoolean("consent", false)

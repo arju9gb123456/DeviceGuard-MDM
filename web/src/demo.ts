@@ -12,7 +12,7 @@ const policies: Policy[] = [
   { id: 'p1', name: 'Standard', is_default: true, version: 4, app_mode: 'blocklist', packages: ['com.google.android.youtube', 'com.dts.freefireth'], lock_wifi: false, password_complexity: 'low', max_lock_seconds: 300, ...base },
   { id: 'p2', name: 'Delivery strict', is_default: false, version: 2, app_mode: 'allowlist', packages: ['com.whatsapp', 'com.google.android.apps.maps', 'com.android.chrome'], lock_wifi: true, password_complexity: 'medium', max_lock_seconds: 120, ...base, block_installs: true },
 ]
-const settings: Settings = { report_minutes: 15, offline_minutes: 45, low_battery: 20, location_enabled: true, work_hours_only: false, work_start: '09:00:00', work_end: '18:00:00', work_days: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Kolkata', retention_days: 90, wifi_failsafe_hours: 24, google_maps_key: null, contact_phone: '0000000000' }
+const settings: Settings = { report_minutes: 15, offline_minutes: 45, low_battery: 20, location_enabled: true, work_hours_only: false, work_start: '09:00:00', work_end: '18:00:00', work_days: [1, 2, 3, 4, 5, 6], timezone: 'Asia/Kolkata', retention_days: 90, wifi_failsafe_hours: 24, auto_update: true, google_maps_key: null, contact_phone: '0000000000' }
 type Raw = Partial<Device> & { id: string; name: string; own_policy: string | null }
 // Ten tablets in three areas: battery, area, offset from its centre, minutes since the last report
 const rows: [number, string, number, number, number][] = [[82, 'z1', .0012, -.0010, 1], [64, 'z1', -.0021, .0014, 1], [38, 'z1', .0009, .0031, 0], [91, 'z1', -.0008, -.0026, 2], [73, 'z2', .0011, .0008, 0], [14, 'z2', -.0016, -.0012, 1], [57, 'z2', .0006, -.0024, 1], [96, 'z3', .0018, .0012, 2], [41, 'z3', .0152, .0217, 0], [22, 'z3', -.0011, -.0016, 190]]

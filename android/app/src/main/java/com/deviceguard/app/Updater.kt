@@ -4,7 +4,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.os.BatteryManager
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -15,8 +17,20 @@ import java.security.MessageDigest
 class Updater(private val ctx: Context) {
     private val store = Store(ctx)
 
-    /** Returns a message when there is nothing to do, or null when the install has started. */
-    fun update(command: String): String? {
+    /** Looks for a new version every 6 hours and installs it, when the admin allows it in Settings. */
+    fun automatic() {
+        val now = System.currentTimeMillis()
+        if (!store.settings.optBoolean("auto_update", false) || !PolicyManager(ctx).isOwner || LostMode(ctx).active) return
+        if (now - store.updateChecked < 6 * 3_600_000L || store.updateCommand != null) return
+        val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val charging = (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        if (!charging && (b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) ?: 100) < 5) return
+        store.updateChecked = now // also after a failure: the next try is in 6 hours
+        update(null)
+    }
+
+    /** Returns a message when there is nothing to do, or null when the install has started. No command: the tablet decided itself. */
+    fun update(command: String?): String? {
         val v = JSONObject(open("version.json").use { it.inputStream.bufferedReader().readText() })
         if (v.getInt("code") <= BuildConfig.VERSION_CODE) return "Already on the newest version"
         val file = File(ctx.cacheDir, "update.apk")

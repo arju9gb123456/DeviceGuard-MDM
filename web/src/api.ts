@@ -25,7 +25,7 @@ export type Audit = { id: number; actor: string; action: string; device_id: stri
 export type Loc = { id: number; device_id: string; lat: number; lng: number; accuracy: number | null; recorded_at: string }
 export type Settings = {
   report_minutes: number; offline_minutes: number; low_battery: number; location_enabled: boolean; work_hours_only: boolean; work_start: string; work_end: string
-  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; google_maps_key: string | null; contact_phone: string | null
+  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; auto_update: boolean; google_maps_key: string | null; contact_phone: string | null
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
