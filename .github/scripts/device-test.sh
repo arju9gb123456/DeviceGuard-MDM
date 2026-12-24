@@ -35,6 +35,16 @@ grep -q "^OK (" result.txt || { grep -A30 "FATAL EXCEPTION" logcat.txt || true; 
 
 # The app updates itself: no taps, still Device Owner afterwards
 adb shell dpm set-device-owner com.deviceguard.app/.AdminReceiver
+# A sleeping tablet still reports (network off: the real server is not touched)
+adb shell dumpsys deviceidle whitelist +com.deviceguard.app
+for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION; do adb shell pm grant com.deviceguard.app android.permission.$p; done
+adb shell cmd connectivity airplane-mode enable
+adb logcat -c
+adb shell am instrument -w -e class com.deviceguard.app.WakeTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner | tee wake.txt
+adb logcat -d | grep DGTest || true
+adb shell cmd connectivity airplane-mode disable
+grep -q "^OK (" wake.txt || { adb logcat -d | grep -A25 "FATAL EXCEPTION" || true; echo "Sleeping tablet did not report"; exit 1; }
+echo "SLEEP REPORT OK"
 adb push next.apk /data/local/tmp/next.apk && adb shell chmod 644 /data/local/tmp/next.apk
 adb logcat -c
 adb shell am instrument -w -e class com.deviceguard.app.UpdateTest com.deviceguard.app.test/androidx.test.runner.AndroidJUnitRunner || true

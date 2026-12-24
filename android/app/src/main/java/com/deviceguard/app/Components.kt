@@ -2,6 +2,7 @@ package com.deviceguard.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +23,7 @@ import android.os.Looper
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
@@ -95,9 +97,47 @@ object Agent {
             runCatching { ctx.startForegroundService(Intent(ctx, AgentService::class.java)) }
     }
 
+    /**
+     * Android stops timers while the tablet sleeps. This alarm still rings, so a sleeping tablet keeps reporting.
+     * Every sync moves it forward, so it only fires after a full interval of silence.
+     */
+    fun scheduleWake(ctx: Context) {
+        val alarms = ctx.getSystemService(AlarmManager::class.java)
+        val at = SystemClock.elapsedRealtime() + Store(ctx).settings.optInt("report_minutes", 15).coerceAtLeast(1) * 60_000L
+        // Exact alarms are allowed without a permission once battery optimisation is off for the app
+        try { alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wakeIntent(ctx)) }
+        catch (e: SecurityException) { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, wakeIntent(ctx)) }
+    }
+
+    private fun wakeIntent(ctx: Context) = PendingIntent.getBroadcast(ctx, 2, Intent(ctx, WakeReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private var lock: PowerManager.WakeLock? = null
+    /** Keeps the processor on for one sync. The time limit covers a slow location fix and a slow network. */
+    @Synchronized
+    fun hold(ctx: Context) {
+        val l = lock ?: ctx.applicationContext.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "deviceguard:sync").apply { setReferenceCounted(false) }.also { lock = it }
+        l.acquire(90_000L)
+    }
+    @Synchronized
+    fun letGo() { lock?.let { if (it.isHeld) it.release() } }
+
+    @Volatile var lastWake = 0L
+
     fun stop(ctx: Context) {
+        ctx.getSystemService(AlarmManager::class.java).cancel(wakeIntent(ctx))
         WorkManager.getInstance(ctx).cancelUniqueWork("sync")
         ctx.stopService(Intent(ctx, AgentService::class.java))
+    }
+}
+
+class WakeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val s = Store(context)
+        if (!s.enrolled || s.revoked) return
+        Agent.lastWake = System.currentTimeMillis()
+        Agent.hold(context) // released by the service after its sync
+        Agent.scheduleWake(context)
+        Agent.start(context)
     }
 }
 
@@ -186,7 +226,10 @@ class AgentService : Service() {
     private suspend fun loop() {
         val power = getSystemService(PowerManager::class.java)
         while (true) {
-            if (SyncEngine(this).run() == "device_revoked") { Agent.stop(this); return }
+            Agent.hold(this)
+            val result = try { SyncEngine(this).run() } finally { Agent.letGo() }
+            if (result == "device_revoked") { Agent.stop(this); return }
+            Agent.scheduleWake(this)
             val live = SyncEngine(this).live()
             follow(live)
             // Live: every 10 seconds. In use: look for changes every 20 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
