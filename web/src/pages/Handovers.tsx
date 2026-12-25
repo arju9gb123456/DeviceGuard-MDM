@@ -75,7 +75,7 @@ function Entry({ h, canManage, onClose, onDeleted }: { h: Handover; canManage: b
 }
 
 function Share({ onClose }: { onClose: () => void }) {
-  const url = `${location.origin}${import.meta.env.BASE_URL}handover/${isDemo ? '?demo' : ''}`
+  const url = `https://device-guard-mdm.vercel.app/handover${isDemo ? '?demo' : ''}`
   const code = useMemo(() => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }) }, [url])
   return <Modal title="Page for employees" onClose={onClose}><p className="mb-3">Employees sign in with their ID and PIN and see only their own tablet. Without an ID and PIN the page shows nothing.</p>
     <div role="img" aria-label="QR code of the page" className="mx-auto mb-3 size-56 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: code }} /><p className="mb-4 rounded-[5px] bg-paper p-3 text-sm break-all select-all">{url}</p>

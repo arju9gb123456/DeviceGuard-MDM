@@ -40,3 +40,5 @@ button, select, label { cursor: pointer; } button:disabled { cursor: progress; }
 
 /* Hidden like a password, but browsers neither save it nor fill in the admin's password */
 .pin { -webkit-text-security: disc; }
+/* Room for the name above the tablet on phones */
+@media (max-width: 1023px) { .mover { top: calc(40% + 14px); } }

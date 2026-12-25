@@ -39,7 +39,7 @@ Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak re
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
-**Handover page:** https://arju9gb123456.github.io/DeviceGuard-MDM/handover/ (employee apne phone par kholta hai, tablet par nahi).
+**Handover page:** https://device-guard-mdm.vercel.app/handover (employee apne phone par kholta hai, tablet par nahi).
 
 1. Panel > Employees > **Add employee** (ya **Add many** se Excel ki rows paste karo): ID, naam, phone, PIN.
 2. Usi list mein **Allot tablet** se tablet do. Employee ko login par sirf apna tablet dikhta hai.
