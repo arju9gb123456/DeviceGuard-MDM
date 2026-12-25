@@ -37,3 +37,6 @@ button, select, label { cursor: pointer; } button:disabled { cursor: progress; }
 /* ---- Cards that lean towards the pointer ---- */
 .lean { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--up, 0)); transition: transform .2s ease-out, box-shadow .2s, border-color .2s; } @media (hover: hover) { .lean:hover { --up: -4px; box-shadow: 0 14px 28px -12px #0c333066; } }
 @media (prefers-reduced-motion: reduce) { .mover, .slate, .lean, .pad { transition: none !important; animation: none !important; } .lean { transform: none !important; } }
+
+/* Hidden like a password, but browsers neither save it nor fill in the admin's password */
+.pin { -webkit-text-security: disc; }

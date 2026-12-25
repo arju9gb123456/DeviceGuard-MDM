@@ -146,8 +146,8 @@ function Login({ t, note, done }: { t: Words; note: string; done: (token: string
     setBusy(false)
   }
   return <form className="grid gap-5 py-2 lg:pt-[14vh]" onSubmit={go}><div><h2 className="text-3xl font-bold">{t.login}</h2><p className="text-mute">{demo ? t.demoLogin : t.loginHelp}</p></div>{note && <p role="status" className="rounded-lg bg-[#f8efd9] p-3 text-[#7a5108]">{note}</p>}
-    <label><span className="font-medium">{t.code}</span><input className="in text-xl uppercase" required autoComplete="username" autoCapitalize="characters" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>
-    <label><span className="font-medium">{t.pin}</span><input className="in text-xl tracking-widest" type="password" required inputMode="numeric" autoComplete="current-password" maxLength={12} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
+    <label><span className="font-medium">{t.code}</span><input className="in text-xl uppercase" required name="handover-id" autoComplete="off" data-1p-ignore data-lpignore="true" autoCapitalize="characters" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>
+    <label><span className="font-medium">{t.pin}</span><input className="in pin text-xl tracking-widest" type="text" required inputMode="numeric" name="handover-pin" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={12} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
     {error && <p role="alert" className="flex gap-2 rounded-lg bg-[#fbeee9] p-3 font-medium text-bad"><TriangleAlert size={22} className="shrink-0" />{error}</p>}<button className="go justify-self-start" disabled={busy}>{busy ? t.entering : t.enter}<ArrowRight size={20} /></button></form>
 }
 /** A small tablet: whole, scratched or cracked */
