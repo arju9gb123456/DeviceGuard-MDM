@@ -25,11 +25,13 @@ export type Audit = { id: number; actor: string; action: string; device_id: stri
 export type Loc = { id: number; device_id: string; lat: number; lng: number; accuracy: number | null; recorded_at: string }
 export type Settings = {
   report_minutes: number; offline_minutes: number; low_battery: number; location_enabled: boolean; work_hours_only: boolean; work_start: string; work_end: string
-  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; auto_update: boolean; google_maps_key: string | null; contact_phone: string | null
+  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; auto_update: boolean; handover_daily: boolean; handover_by: string; google_maps_key: string | null; contact_phone: string | null
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
-export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string }
+export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string; from_employee: string | null; to_employee: string | null }
+export type HandoverToday = { device_id: string; tablet: string; employee_id: string; employee: string; employee_code: string; phone: string | null; no: number | null; done_at: string | null; from_name: string | null; to_name: string | null; expected: boolean }
+export type HandoverMiss = { day: string; device_id: string; employee_id: string }
 export type Query = { eq?: Record<string, unknown>; gte?: [string, string]; lte?: [string, string]; isNull?: string; order?: string; desc?: boolean; limit?: number }
 export interface Backend {
   list<T>(table: string, q?: Query): Promise<T[]>

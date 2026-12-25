@@ -3,16 +3,25 @@ import { useSearchParams } from 'react-router-dom'
 import { ArrowRight, Copy, FileDown, Link2, Trash2 } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { db, explain, isDemo, type Handover } from '../api'
+import { Month, Today } from './HandoverRecord'
 import { Confirm, Empty, Field, Head, Modal, Tag, excel, lean, run, time, toast, useList, useMe } from '../ui'
 
 const conditions: Record<Handover['condition'], [string, 'good' | 'warn' | 'bad']> = { good: ['Good', 'good'], marks: ['Light marks', 'warn'], damaged: ['Damaged', 'bad'] }
 const parts: Record<string, string> = { charger: 'Charger', cable: 'Cable', cover: 'Cover', pen: 'Pen' }
 const day = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-const photoName = (i: number) => ['Front', 'Back'][i] ?? `Photo ${i + 1}`
+const photoName = (i: number) => ['Front', 'Back', 'Taken by'][i] ?? `Photo ${i + 1}`
 
+const tabs = [['', 'Entries'], ['today', 'Today'], ['month', 'Monthly record']] as const
 export default function Handovers() {
+  const [params, setParams] = useSearchParams(), tab = params.get('view') ?? '', { canManage } = useMe(), [link, setLink] = useState(false)
+  return <><Head title="Handovers" sub="Who gave which tablet to whom, with photos.">{canManage && <button className="btn" onClick={() => setLink(true)}><Link2 size={17} />Page for employees</button>}</Head>
+    <div role="group" aria-label="View" className="mb-5 flex flex-wrap gap-2">{tabs.map(([k, l]) => <button key={k} aria-pressed={tab === k} className={`chip ${tab === k ? 'chip-on' : ''}`} onClick={() => setParams(k ? { view: k } : {})}>{l}</button>)}</div>
+    {tab === 'today' ? <Today onOpen={no => setParams({ entry: String(no) })} /> : tab === 'month' ? <Month /> : <Entries />}{link && <Share onClose={() => setLink(false)} />}</>
+}
+
+function Entries() {
   const q = useList<Handover>('handovers', { eq: { status: 'done' }, order: 'created_at', desc: true }), { canManage } = useMe(), [params, setParams] = useSearchParams()
-  const [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [state, setState] = useState(''), [link, setLink] = useState(false), [busy, setBusy] = useState(''), [limit, setLimit] = useState(24)
+  const [find, setFind] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [state, setState] = useState(''), [busy, setBusy] = useState(''), [limit, setLimit] = useState(24)
   const rows = useMemo(() => (q.data ?? []).filter(h => (!state || h.condition === state) && (!from || day(new Date(h.created_at)) >= from) && (!to || day(new Date(h.created_at)) <= to) && `${h.no} ${h.tablet} ${h.from_name} ${h.from_code} ${h.to_name} ${h.to_code} ${h.remarks}`.toLowerCase().includes(find.trim().toLowerCase())), [q.data, find, from, to, state])
   const shown = rows.slice(0, limit), urls = usePhotos(shown.flatMap(h => h.photos)), open = q.data?.find(h => String(h.no) === params.get('entry'))
   const save = async () => {
@@ -29,17 +38,15 @@ export default function Handovers() {
     }, 'Excel file saved')
     setBusy('')
   }
-  return <><Head title="Handovers" sub="Who gave which tablet to whom, with photos.">{canManage && <button className="btn" onClick={() => setLink(true)}><Link2 size={17} />Link for employees</button>}<button className="btn btn-main" disabled={!rows.length || !!busy} onClick={save}><FileDown size={17} />{busy || `Excel (${rows.length})`}</button></Head>
-    <div className="card mb-5 flex flex-wrap items-end gap-3 p-4"><div className="min-w-56 flex-1"><Field label="Find"><input className="field" placeholder="Tablet, name or ID" value={find} onChange={e => setFind(e.target.value)} /></Field></div><Field label="From"><input type="date" className="field" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></Field><Field label="To"><input type="date" className="field" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></Field>
-      <div role="group" aria-label="Condition" className="flex flex-wrap gap-1.5">{[['', 'All'], ...Object.entries(conditions).map(([k, [l]]) => [k, l])].map(([k, l]) => <button key={k} aria-pressed={state === k} className={`chip ${state === k ? 'chip-on' : ''}`} onClick={() => setState(k)}>{l}<span className="tabular-nums opacity-70">{(q.data ?? []).filter(h => !k || h.condition === k).length}</span></button>)}</div></div>
+  return <><div className="card mb-5 flex flex-wrap items-end gap-3 p-4"><div className="min-w-56 flex-1"><Field label="Find"><input className="field" placeholder="Tablet, name or ID" value={find} onChange={e => setFind(e.target.value)} /></Field></div><Field label="From"><input type="date" className="field" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></Field><Field label="To"><input type="date" className="field" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></Field>
+      <div role="group" aria-label="Condition" className="flex flex-wrap gap-1.5">{[['', 'All'], ...Object.entries(conditions).map(([k, [l]]) => [k, l])].map(([k, l]) => <button key={k} aria-pressed={state === k} className={`chip ${state === k ? 'chip-on' : ''}`} onClick={() => setState(k)}>{l}<span className="tabular-nums opacity-70">{(q.data ?? []).filter(h => !k || h.condition === k).length}</span></button>)}</div><button className="btn btn-main ml-auto" disabled={!rows.length || !!busy} onClick={save}><FileDown size={17} />{busy || `Excel (${rows.length})`}</button></div>
     {q.error && <p role="alert" className="mb-4 text-bad">{q.error}</p>}
-    {!q.data ? <div className="card"><Empty>Loading...</Empty></div> : !rows.length ? <div className="card"><Empty>{q.data.length ? 'No handover matches this search.' : <>No handovers yet. Send employees the link, and every entry they make appears here.{canManage && <><br /><button className="btn btn-main mt-4" onClick={() => setLink(true)}>Get the link</button></>}</>}</Empty></div> : <>
+    {!q.data ? <div className="card"><Empty>Loading...</Empty></div> : !rows.length ? <div className="card"><Empty>{q.data.length ? 'No handover matches this search.' : 'No handovers yet. Every entry that employees make appears here.'}</Empty></div> : <>
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" {...lean}>{shown.map(h => <li key={h.id}><button data-lean className="card tilt block w-full overflow-hidden text-left" onClick={() => setParams({ entry: String(h.no) })}>
         <span className="grid h-36 grid-cols-2 gap-0.5 bg-side">{[0, 1].map(i => <span key={i} className="overflow-hidden bg-[#143f3a]">{urls[h.photos[i]] && <img src={urls[h.photos[i]]} alt={`${h.tablet}, ${photoName(i).toLowerCase()}`} loading="lazy" className="size-full object-cover" />}</span>)}</span>
         <span className="block p-4"><span className="flex items-center justify-between gap-2"><b className="text-lg font-bold">{h.tablet}</b><Tag tone={conditions[h.condition][1]}>{conditions[h.condition][0]}</Tag></span><span className="mt-1 flex items-center gap-2"><span className="truncate">{h.from_name}</span><ArrowRight size={16} className="shrink-0 text-amber" aria-label="to" /><span className="truncate font-medium">{h.to_name}</span></span><span className="mt-1 flex justify-between text-sm text-mute"><span>{time(h.created_at)}</span><span>No. {h.no}, {h.photos.length} photos</span></span></span></button></li>)}</ul>
       {rows.length > limit && <button className="btn mx-auto mt-5 flex" onClick={() => setLimit(limit + 24)}>Show more ({rows.length - limit})</button>}</>}
-    {open && <Entry key={open.id} h={open} canManage={canManage} onClose={() => setParams({})} onDeleted={() => { setParams({}); q.reload() }} />}
-    {link && <Share onClose={() => setLink(false)} />}</>
+    {open && <Entry key={open.id} h={open} canManage={canManage} onClose={() => setParams({})} onDeleted={() => { setParams({}); q.reload() }} />}</>
 }
 
 /** Private photos open through links that expire. Links are kept until then, so the pictures do not reload. */
@@ -68,13 +75,9 @@ function Entry({ h, canManage, onClose, onDeleted }: { h: Handover; canManage: b
 }
 
 function Share({ onClose }: { onClose: () => void }) {
-  const [key, setKey] = useState(''), [error, setError] = useState(''), [ask, setAsk] = useState(false)
-  const load = (fresh = false) => db.rpc<string>('get_handover_key', { p_new: fresh }).then(setKey, e => setError(explain(e)))
-  useEffect(() => { load() }, [])
-  const url = `${location.origin}${import.meta.env.BASE_URL}handover/${isDemo ? '?demo' : ''}#${key}`
-  const code = useMemo(() => { if (!key) return ''; const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }) }, [url, key])
-  if (ask) return <Confirm bad title="Replace the link?" text="The old link and every printed QR code stop working at once. Entries already made stay." action="Replace link" onYes={async () => { await load(true); toast('New link ready') }} onClose={() => setAsk(false)} />
-  return <Modal title="Link for employees" onClose={onClose}>{error ? <p role="alert" className="text-bad">{error}</p> : !key ? <Empty>Loading...</Empty> : <><p className="mb-3">Employees open it on any phone, without a login. They can add an entry, but cannot see other entries.</p>
-    <div role="img" aria-label="QR code of the link" className="mx-auto mb-3 size-56 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: code }} /><p className="mb-4 rounded-[5px] bg-paper p-3 text-sm break-all select-all">{url}</p>
-    <div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast('Select the link and copy it.', true))}><Copy size={16} />Copy link</button><a className="btn" href={url} target="_blank" rel="noopener">Open page</a><button className="btn" onClick={() => setAsk(true)}>Replace link</button></div><p className="mt-4 text-sm text-mute">Anyone with the link can add entries. Replace it if it reaches the wrong people.</p></>}</Modal>
+  const url = `${location.origin}${import.meta.env.BASE_URL}handover/${isDemo ? '?demo' : ''}`
+  const code = useMemo(() => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }) }, [url])
+  return <Modal title="Page for employees" onClose={onClose}><p className="mb-3">Employees sign in with their ID and PIN and see only their own tablet. Without an ID and PIN the page shows nothing.</p>
+    <div role="img" aria-label="QR code of the page" className="mx-auto mb-3 size-56 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: code }} /><p className="mb-4 rounded-[5px] bg-paper p-3 text-sm break-all select-all">{url}</p>
+    <div className="flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast('Select the link and copy it.', true))}><Copy size={16} />Copy link</button><a className="btn" href={url} target="_blank" rel="noopener">Open page</a></div></Modal>
 }

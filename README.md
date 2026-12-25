@@ -39,7 +39,14 @@ Google Maps key optional hai. Daalo to Google Cloud mein use apni website tak re
 
 Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
-**Handover page:** Panel > Handovers > **Link for employees**. Employee bina login ke tablet dene-lene ki entry aur photos daalte hain. Link mein secret code hota hai; galat haath mein jaye to **Replace link** dabao. Photos private hain (Storage bucket `handovers`), sirf panel ke login se khulti hain.
+**Handover page:** https://arju9gb123456.github.io/DeviceGuard-MDM/handover/ (employee apne phone par kholta hai, tablet par nahi).
+
+1. Panel > Employees > **Add employee** (ya **Add many** se Excel ki rows paste karo): ID, naam, phone, PIN.
+2. Usi list mein **Allot tablet** se tablet do. Employee ko login par sirf apna tablet dikhta hai.
+3. Shift badalne par tablet dene wala login karke form bharta hai. Har field zaroori hai, aur teen photo: aage, peeche, tablet lene wale ki. Entry ke baad tablet apne aap lene wale ke naam ho jata hai; admin kabhi bhi badal sakta hai.
+4. Panel > Handovers: **Entries** (photos, Excel), **Today** (kisne nahi bhara), **Monthly record** (har employee ka mahina). Working days par tay time ke baad alert aata hai; time aur on/off Settings mein.
+
+Photos private hain (Storage bucket `handovers`), sirf panel ke login se khulti hain.
 
 **Client demo:** `https://<panel>/?demo`. 10 sample tablets, bina login. Asli tablets ya server se koi connection nahi, isliye client kuch bhi daba sakta hai.
 

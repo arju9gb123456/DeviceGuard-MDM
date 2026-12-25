@@ -120,7 +120,7 @@ export function actionName(a: string) {
   return a.startsWith('command.') ? `${commandNames[type] ?? type}: ${result === 'applied' ? 'done' : result ?? 'sent'}` : a
 }
 
-export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem', switched_off: 'Switched off' }
+export const alertNames: Record<string, string> = { left_area: 'Left the area', offline: 'Offline', low_battery: 'Low battery', location_off: 'Location off', policy_failed: 'Policy problem', switched_off: 'Switched off', handover_missing: 'Handover not filled in' }
 export const eventNames: Record<string, string> = { boot: 'Tablet started', shutdown: 'Tablet switched off', charge_on: 'Charging started', charge_off: 'Charging stopped', net_on: 'Internet connected', net_off: 'Internet lost', gps_on: 'Location switched on', gps_off: 'Location switched off', app_added: 'App installed', app_removed: 'App removed', app_updated: 'DeviceGuard updated', area_out: 'Left the area', area_in: 'Back in the area' }
 
 type Cell = string | number | boolean | null | undefined

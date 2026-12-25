@@ -29,6 +29,7 @@ button, select, label { cursor: pointer; } button:disabled { cursor: progress; }
 .e-r { transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 1px)); } .e-l { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2 - 1px)); } .e-t { transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 1px)); } .e-b { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - 1px)); }
 .who { position: absolute; bottom: 12px; max-width: 46cqw; line-height: 1.25; color: #fff; pointer-events: none; } .who span { display: block; font-size: 15px; } .who b { display: block; overflow: hidden; font-size: clamp(18px, 3.4cqw, 28px); text-overflow: ellipsis; white-space: nowrap; }
 .who-from { left: 18px; } .who-from span { color: #ffc98a; } .who-to { right: 18px; text-align: right; } .who-to span { color: #7fe0ca; }
+.who-to img { width: 54px; height: 54px; margin: 0 0 6px auto; border: 3px solid #7fe0ca; border-radius: 50%; object-fit: cover; }
 .hint { display: none; } @media (hover: hover) and (min-width: 1024px) { .hint { display: block; position: absolute; top: 74px; left: 0; right: 0; text-align: center; color: #a9c9c2; } }
 .stage-done .slate { animation: land 1.3s cubic-bezier(.2, .7, .2, 1); } .stage-done .pad-to { opacity: 1; box-shadow: 0 0 110px #7fe0caaa, inset 0 0 90px #7fe0ca88; }
 @keyframes land { from { transform: translateY(-60px) rotateX(8deg) rotateY(-382deg); } }

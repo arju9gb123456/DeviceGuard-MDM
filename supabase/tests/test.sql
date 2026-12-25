@@ -147,35 +147,51 @@ do $$ declare d uuid:=(select id from devices where name='Tab 2'); j jsonb; begi
  assert not exists(select 1 from alerts where device_id=d and type='switched_off' and resolved_at is null), 'ordered restart';
  delete from device_commands where device_id=d and type='reboot';
  j:=pg_temp.s('{}'); assert (j->'policy'->>'block_power_off')::boolean, 'rule sent'; end $$;
--- handover page
+-- handover page: ID and PIN, only the own tablet, nothing left out, then the tablet moves to the taker
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
-insert into v select 'hk', get_handover_key();
+insert into devices(name) values ('Shift A');
+do $$ declare r jsonb; begin
+ r:=import_employees('[{"code":"h01","name":"Hari","pin":"111111","tablet":"shift a","phone":"9000000001"},{"code":"H02","name":"Gita","pin":"222222"},{"code":"H03","name":"Bad","pin":"12"},{"code":"H04","name":"","pin":"123456"},{"code":"H05","name":"X","pin":"123456","tablet":"Tab 99"},{"code":"H06","name":"NoPin"}]');
+ assert (r->>'ok')::int=2 and jsonb_array_length(r->'bad')=4, r::text; assert not exists(select 1 from employees where code in ('H03','H05','H06'));
+ r:=import_employees('[{"code":"H02","name":"Gita Rao"}]'); assert (r->>'ok')::int=1 and (select name from employees where code='H02')='Gita Rao';
+ assert (select count(*) from employees_with_pin())>=2; end $$;
 set role anon; set request.uid='';
-select pg_temp.fails($$select get_handover_key()$$,'permission denied'); select pg_temp.fails($$select * from handovers$$,'permission denied'); select pg_temp.fails($$select * from handover_config$$,'permission denied');
-select pg_temp.fails($$select handover_tablets('wrong')$$,'bad_link'); select pg_temp.fails($$select start_handover('wrong','{}')$$,'bad_link'); select pg_temp.fails($$select check_handover_key('x')$$,'permission denied');
-do $$ declare k text:=(select val from v where k='hk'); d text; r jsonb; r2 jsonb; b jsonb; n bigint; begin
- d:=handover_tablets(k)->0->>'id';
- b:=jsonb_build_object('device_id',d,'from_name',' Ravi ','to_name','Sana','condition','good','accessories','["charger","cable"]'::jsonb,'battery',80);
- perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"accessories":["gold"]}'),'violates check'); perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"to_name":""}'),'violates check');
- perform pg_temp.fails(format('select start_handover(%L,%L)',k,b||'{"from_phone":"<b>"}'),'violates check');
- r:=start_handover(k,b); r2:=start_handover(k,b);
+select pg_temp.fails($$select * from handovers$$,'permission denied'); select pg_temp.fails($$select * from handover_sessions$$,'permission denied'); select pg_temp.fails($$select * from handover_today$$,'permission denied'); select pg_temp.fails($$select handover_employee('x')$$,'permission denied'); select pg_temp.fails($$select check_handovers()$$,'permission denied'); select pg_temp.fails($$select import_employees('[]')$$,'permission denied');
+select pg_temp.fails($$select handover_me('wrong')$$,'signed_out'); select pg_temp.fails($$select start_handover('wrong','{}')$$,'signed_out');
+do $$ declare t text; t2 text; m jsonb; r jsonb; r2 jsonb; b jsonb; n bigint; g text; x text; i int; begin
+ assert handover_login('H01','999999')->>'error'='wrong_login' and handover_login('ZZZ','1')->>'error'='wrong_login';
+ t:=handover_login(' h01 ','111111')->>'token'; m:=handover_me(t);
+ assert m->>'name'='Hari' and jsonb_array_length(m->'tablets')=1 and m->'tablets'->0->>'name'='Shift A', m::text; assert m::text not like '%222222%';
+ g:=(select p->>'id' from jsonb_array_elements(m->'people') p where p->>'code'='H02'); assert g is not null and not exists(select 1 from jsonb_array_elements(m->'people') p where p->>'code'='H01');
+ b:=jsonb_build_object('device_id',m->'tablets'->0->>'id','to',g,'to_phone','9000000002','condition','good','accessories','{"charger":true,"cable":false,"cover":true,"pen":false}'::jsonb,'battery',80,'remarks','ok');
+ foreach x in array array['to','to_phone','condition','accessories','battery','remarks'] loop perform pg_temp.fails(format('select start_handover(%L,%L)',t,b-x),'missing_'); end loop;
+ perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"accessories":{"charger":true}}'),'missing_accessories'); perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"battery":101}'),'violates check');
+ perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||jsonb_build_object('device_id',gen_random_uuid())),'not_your_tablet');
+ t2:=handover_login('H02','222222')->>'token'; assert handover_me(t2)->'tablets'='[]'; perform pg_temp.fails(format('select start_handover(%L,%L)',t2,b),'not_your_tablet');
+ r:=start_handover(t,b); r2:=start_handover(t,b);
+ insert into storage.objects(bucket_id,name) select 'handovers',(r->>'id')||'/'||(r->>'ticket')||'/'||k||'.jpg' from unnest(array[1,2,4]) k;
  perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'photos_missing');
- insert into storage.objects(bucket_id,name) values ('handovers',(r->>'id')||'/'||(r->>'ticket')||'/1.jpg'),('handovers',(r->>'id')||'/'||(r->>'ticket')||'/2.jpg');
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r2->>'ticket')||'/3.jpg'),'row-level security');
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/7.jpg'),'row-level security');
- perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''other'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/3.jpg'),'row-level security');
- assert (select count(*) from storage.objects)=0, 'anon cannot list photos';
- perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link');
- n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null;
- perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'bad_link');
- perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/4.jpg'),'row-level security'); end $$;
+ insert into storage.objects(bucket_id,name) values ('handovers',(r->>'id')||'/'||(r->>'ticket')||'/3.jpg'); assert (select count(*) from storage.objects)=0, 'anon cannot list photos';
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link'); n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null;
+ perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/5.jpg'),'row-level security');
+ assert handover_me(t)->'tablets'='[]' and handover_me(t2)->'tablets'->0->>'name'='Shift A', 'moves to the taker';
+ insert into storage.objects(bucket_id,name) select 'handovers',(r2->>'id')||'/'||(r2->>'ticket')||'/'||k||'.jpg' from generate_series(1,3) k; perform pg_temp.fails(format('select finish_handover(%L,%L)',r2->>'id',r2->>'ticket'),'not_your_tablet');
+ perform handover_logout(t); perform pg_temp.fails(format('select handover_me(%L)',t),'signed_out');
+ for i in 1..5 loop perform handover_login('H01','000000'); end loop; assert handover_login('H01','111111')->>'error'='locked'; insert into v values('t2',t2); end $$;
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000003';
-do $$ begin assert (select count(*) from handovers)=0 and (select count(*) from storage.objects)=0, 'pending user sees nothing'; end $$;
+do $$ begin assert (select count(*) from handovers)=0 and (select count(*) from storage.objects)=0 and (select count(*) from handover_today)=0, 'pending user sees nothing'; end $$; select pg_temp.fails($$select import_employees('[]')$$,'not_allowed');
 set request.uid='00000000-0000-0000-0000-000000000002';
-do $$ begin assert (select from_name='Ravi' and array_length(photos,1)=2 from handovers where status='done'); assert (select count(*) from storage.objects)=2; end $$;
-select pg_temp.fails($$select get_handover_key()$$,'not_allowed'); select pg_temp.fails($$update handovers set to_name='xx'$$,'permission denied');
-do $$ declare n int; begin delete from handovers; get diagnostics n=row_count; assert n=0, 'viewer cannot delete'; end $$;
-set request.uid='00000000-0000-0000-0000-000000000001';
-do $$ begin assert get_handover_key(true) <> (select val from v where k='hk'); end $$;
-reset role;
+do $$ declare n int; begin assert (select from_name='Hari' and to_code='H02' and to_phone='9000000002' and accessories='{charger,cover}' and array_length(photos,1)=4 from handovers where status='done'); assert (select no is not null from handover_today where tablet='Shift A'); delete from handovers; get diagnostics n=row_count; assert n=0, 'viewer cannot delete'; end $$;
+set request.uid='00000000-0000-0000-0000-000000000001'; select set_employee_pin((select id from employees where code='H02'),'333333');
+reset role; select pg_temp.fails(format('select handover_me(%L)',(select val from v where k='t2')),'signed_out');
+-- missing entries: not on the day of allotment, once per day, one push for all, closed by an entry
+update settings set work_days='{1,2,3,4,5,6,7}', handover_by='00:00'; insert into push_config(topic,types) values ('deviceguard-x','{handover_missing}') on conflict (id) do update set types='{handover_missing}';
+delete from handovers; update devices set employee_id=(select id from employees where code='H02') where name='Shift A'; delete from net.sent; select check_handovers();
+do $$ begin assert (select count(*) from handover_misses)=0, 'allotted today'; end $$;
+update devices set allotted_at=now()-interval '2 days' where employee_id is not null; select check_handovers(); select check_handovers();
+do $$ declare k int:=(select count(*) from devices d join employees e on e.id=d.employee_id and e.active where enrollment_state<>'revoked'); begin assert k>0 and (select count(*) from handover_misses)=k, k::text; assert (select count(*) from alerts where type='handover_missing' and resolved_at is null)=k; assert (select count(*) from net.sent)=1, 'one push'; end $$;
+update alerts set created_at=now()-interval '2 days' where type='handover_missing'; update settings set handover_daily=false; select check_handovers();
+do $$ begin assert not exists(select 1 from alerts where type='handover_missing' and resolved_at is null), 'closed the next day'; end $$;
 \echo ALL TESTS PASSED
