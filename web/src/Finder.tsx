@@ -6,7 +6,7 @@ import { Modal, useList } from './ui'
 /** Jump to any tablet or page by typing (Ctrl+K). */
 export default function Finder({ pages, onClose }: { pages: [string, string][]; onClose: () => void }) {
   const devices = useList<Device>('device_overview', { order: 'name' }, 0).data ?? [], go = useNavigate(), [find, setFind] = useState(''), [at, setAt] = useState(0)
-  const hits = [...devices.map(d => ({ to: '/devices/' + d.id, label: d.name, more: [d.employee_name ?? 'Unassigned', d.asset_tag].filter(Boolean).join(', ') })), ...pages.map(([to, label]) => ({ to, label, more: 'Page' }))]
+  const hits = [...devices.map(d => ({ to: '/devices/' + d.id, label: d.name, more: [d.staff.join(', ') || 'Nobody assigned', d.asset_tag].filter(Boolean).join(', ') })), ...pages.map(([to, label]) => ({ to, label, more: 'Page' }))]
     .filter(h => `${h.label} ${h.more}`.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 12)
   const open = (to?: string) => { if (to) { onClose(); go(to) } }
   const key = (e: KeyboardEvent) => {

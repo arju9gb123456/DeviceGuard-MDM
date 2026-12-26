@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@theme { --font-sans: "Mukta", system-ui, sans-serif; --color-ink: #14211f; --color-mute: #566360; --color-line: #d6ddd9; --color-deep: #0c3330; --color-teal: #0b5d57; --color-mint: #7fe0ca; --color-amber: #f2a33a; --color-bad: #a83a1c; }
-html { background: #0c3330; } body { min-height: 100dvh; color: var(--color-ink); font-size: 17px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+@theme { --font-sans: "Public Sans Variable", system-ui, sans-serif; --color-ink: #14211f; --color-mute: #566360; --color-line: #d6ddd9; --color-deep: #0c3330; --color-teal: #0b5d57; --color-mint: #7fe0ca; --color-amber: #f2a33a; --color-bad: #a83a1c; }
+html { background: #0c3330; } body { min-height: 100dvh; color: var(--color-ink); font-size: 16.5px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
 button, select, label { cursor: pointer; } button:disabled { cursor: progress; }
 :focus-visible { outline: 3px solid var(--color-amber); outline-offset: 2px; }
 @layer components {

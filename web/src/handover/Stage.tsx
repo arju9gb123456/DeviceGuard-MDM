@@ -1,8 +1,8 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
-import type { Words } from './words'
+import { words as t } from './words'
 
 /** The tablet travels from the giver to the taker as the form fills up. Its two faces show the photos that were taken. */
-export default function Stage({ t, at, side, tablet, battery, front, back, from, to, face, done }: { t: Words; at: number; side: 'front' | 'back'; tablet: string; battery: number | null; front?: string; back?: string; from: string; to: string; face?: string; done: boolean }) {
+export default function Stage({ at, side, tablet, battery, front, back, from, to, face, done }: { at: number; side: 'front' | 'back'; tablet: string; battery: number | null; front?: string; back?: string; from: string; to: string; face?: string; done: boolean }) {
   const el = useRef<HTMLDivElement>(null), turn = useRef({ yaw: 0, x: 0, held: false })
   const set = (k: string, v: string) => el.current?.style.setProperty(k, v)
   useEffect(() => { turn.current.yaw = 0; set('--drag', '0deg') }, [side, done])

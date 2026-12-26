@@ -111,7 +111,7 @@ const actionNames: Record<string, string> = {
   'devices.insert': 'Added tablet', 'devices.update': 'Changed tablet', 'devices.delete': 'Deleted tablet', 'employees.insert': 'Added employee', 'employees.update': 'Changed employee', 'employees.delete': 'Deleted employee',
   'device_policies.insert': 'Created policy', 'device_policies.update': 'Changed policy', 'device_policies.delete': 'Deleted policy', 'profiles.update': 'Changed user role', 'settings.update': 'Changed settings', 'device.enrolled': 'Tablet enrolled',
   'device.enrollment_code': 'Created enrollment code', 'employee.pin_set': 'Set employee PIN', 'employee.login': 'Employee signed in', 'recovery_pin.set': 'Changed recovery PIN', 'policy.applied': 'Policy applied', 'policy.failed': 'Policy partly applied',
-  'zones.insert': 'Added area', 'zones.update': 'Changed area', 'zones.delete': 'Deleted area', 'push.new_topic': 'Set up phone alerts', 'handover.added': 'Tablet handed over', 'handover.new_link': 'Replaced the handover link',
+  'zones.insert': 'Added area', 'zones.update': 'Changed area', 'zones.delete': 'Deleted area', 'push.new_topic': 'Set up phone alerts', 'handover.added': 'Tablet handed over', 'handover.new_link': 'Replaced the handover link', 'device.people': 'Changed the people on a tablet', 'employee.tablets': 'Changed the tablets of an employee',
   'policy.released': 'Rules cleared', 'policy.not_device_owner': 'No device control', 'policy.unknown': 'Policy not applied yet',
 }
 export function actionName(a: string) {
@@ -144,4 +144,14 @@ export async function download(name: string, kind: 'csv' | 'xlsx', head: string[
   const csv = [head, ...rows].map(r => r.map(c => `"${String(safe(c)).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+/** Who has the tablet now, in a few words */
+export const holder = (d: Device) => d.employee_name ?? (d.staff.length ? `${d.staff.length} ${d.staff.length === 1 ? 'person' : 'people'}, not known who has it` : 'Nobody assigned')
+/** Tick several from a list that can be searched */
+export function Pick({ label, items, value, onChange, find, empty }: { label: string; items: { id: string; name: string; more?: string }[]; value: string[]; onChange: (ids: string[]) => void; find: string; empty: string }) {
+  const [text, setText] = useState(''), [start] = useState(value), rows = [...items].sort((a, b) => +start.includes(b.id) - +start.includes(a.id)).filter(i => `${i.name} ${i.more ?? ''}`.toLowerCase().includes(text.trim().toLowerCase()))
+  return <fieldset><legend className="mb-1 font-medium">{label} <span className="font-normal text-mute">({value.length} selected)</span></legend>
+    <div className="overflow-hidden rounded-[5px] border border-line">{items.length > 6 && <input className="w-full border-b border-line px-3 py-2.5 outline-none focus:bg-paper" aria-label={find} placeholder={find} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && e.preventDefault()} />}
+      <div className="max-h-52 overflow-y-auto px-3 py-1">{rows.map(i => <label key={i.id} className="flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" className="size-5 shrink-0 accent-brand" checked={value.includes(i.id)} onChange={e => onChange(e.target.checked ? [...value, i.id] : value.filter(x => x !== i.id))} /><span className="min-w-0"><span className="font-medium">{i.name}</span>{i.more && <span className="block truncate text-sm text-mute">{i.more}</span>}</span></label>)}{!rows.length && <p className="py-2 text-mute">{items.length ? 'Nothing matches.' : empty}</p>}</div></div></fieldset>
 }

@@ -41,10 +41,10 @@ Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
 **Handover page:** https://device-guard-mdm.vercel.app/handover (employee apne phone par kholta hai, tablet par nahi).
 
-1. Panel > Employees > **Add employee** (ya **Add many** se Excel ki rows paste karo): ID, naam, phone, PIN.
-2. Usi list mein **Allot tablet** se tablet do. Employee ko login par sirf apna tablet dikhta hai.
-3. Shift badalne par tablet dene wala login karke form bharta hai. Har field zaroori hai, aur teen photo: aage, peeche, tablet lene wale ki. Entry ke baad tablet apne aap lene wale ke naam ho jata hai; admin kabhi bhi badal sakta hai.
-4. Panel > Handovers: **Entries** (photos, Excel), **Today** (kisne nahi bhara), **Monthly record** (har employee ka mahina). Working days par tay time ke baad alert aata hai; time aur on/off Settings mein.
+1. Panel > Employees > **Add employee**: naam, ID, PIN, phone, aur wahi **Tablets this person can use** mein tablet tick karo. Ek tablet kitne bhi logon ko de sakte ho (rotation ke liye 4 ya zyada). **Add many** mein Excel ki rows paste karo; kai tablets `;` se alag karo.
+2. Tablet ke page par **People on this tablet** se poori team ek saath badal sakte ho. Tablets ki list mein **Under 4 people** filter kam staff wale tablets dikhata hai.
+3. Shift badalne par tablet dene wala login karke form bharta hai. Use sirf apne tablets dikhte hain, aur lene wala usi tablet ki team mein se chunta hai. Har field aur teen photo zaroori hain. Entry ke baad **Who has it now** apne aap badal jata hai.
+4. Panel > Handovers: **Entries** (photos, Excel), **Today** (kis tablet ka nahi bhara), **Monthly record** (har employee ka mahina). Har tablet ki roz ek entry; working days par tay time ke baad alert. Time aur on/off Settings mein.
 
 Photos private hain (Storage bucket `handovers`), sirf panel ke login se khulti hain.
 

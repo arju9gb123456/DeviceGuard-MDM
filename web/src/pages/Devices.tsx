@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { db, explain, isOlder, latestApp, type Device, type Employee, type Policy } from '../api'
-import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, PolicyTag, commandNames, quiet, reporting, run, since, toast, useList, useMe } from '../ui'
+import { Confirm, DeviceTag, Field, Head, LiveTag, Loaded, Modal, Pick, PolicyTag, commandNames, quiet, reporting, run, since, toast, useList, useMe } from '../ui'
 
 const filters: Record<string, [string, (d: Device) => boolean]> = {
   all: ['All tablets', () => true], online: ['Online', reporting], quiet: ['Not reporting', quiet], offline: ['Offline', d => d.enrollment_state === 'active' && !d.online], attention: ['Needs attention', d => d.open_alerts > 0],
-  pending: ['Not enrolled', d => d.enrollment_state === 'pending'], unassigned: ['Unassigned', d => !d.employee_id], revoked: ['Removed', d => d.enrollment_state === 'revoked'],
+  pending: ['Not enrolled', d => d.enrollment_state === 'pending'], unassigned: ['Nobody assigned', d => !d.staff.length && d.enrollment_state !== 'revoked'], few: ['Under 4 people', d => d.staff.length > 0 && d.staff.length < 4 && d.enrollment_state !== 'revoked'], revoked: ['Removed', d => d.enrollment_state === 'revoked'],
 }
 export default function Devices() {
   const q = useList<Device>('device_overview', { order: 'name' }), policies = useList<Policy>('device_policies', { order: 'name' }, 0), { canManage } = useMe()
   const [params, setParams] = useSearchParams(), show = params.get('show') ?? 'all', [find, setFind] = useState(''), [picked, setPicked] = useState<string[]>([]), [adding, setAdding] = useState(false), [bulk, setBulk] = useState('')
-  const rows = (q.data ?? []).filter((filters[show] ?? filters.all)[1]).filter(d => `${d.name} ${d.asset_tag ?? ''} ${d.employee_name ?? ''} ${d.model ?? ''}`.toLowerCase().includes(find.toLowerCase()))
+  const rows = (q.data ?? []).filter((filters[show] ?? filters.all)[1]).filter(d => `${d.name} ${d.asset_tag ?? ''} ${d.staff.join(' ')} ${d.model ?? ''}`.toLowerCase().includes(find.toLowerCase()))
   const [latest, setLatest] = useState<{ code: number; name: string } | null>(null), [updating, setUpdating] = useState(false)
   useEffect(() => { latestApp.then(setLatest) }, [])
   const old = (q.data ?? []).filter(d => d.enrollment_state === 'active' && d.is_device_owner && isOlder(d.app_version, latest?.code))
@@ -31,9 +31,9 @@ export default function Devices() {
         <optgroup label="Send">{['sync', 'update', 'lock', 'reboot'].map(c => <option key={c} value={c}>{commandNames[c]}</option>)}</optgroup><optgroup label="Set policy"><option value="policy:">Default policy</option>{policies.data?.map(p => <option key={p.id} value={'policy:' + p.id}>{p.name}</option>)}</optgroup></select>}
     </div><div className="overflow-x-auto"><Loaded q={{ ...q, data: q.data && rows }} empty={q.data?.length ? 'No tablet matches this search.' : 'No tablets yet. Add the first one to get its enrollment code.'}>{ds => <table className="tbl"><thead><tr>
       {canManage && <th className="w-10"><input type="checkbox" className="size-5 accent-brand" aria-label="Select all" checked={chosen.length === ds.length} onChange={e => setPicked(e.target.checked ? ds.map(d => d.id) : [])} /></th>}
-      <th>Tablet</th><th>Status</th><th>Employee</th><th>Battery</th><th>Last report</th><th>Policy</th></tr></thead><tbody>{ds.map(d => <tr key={d.id} className="hover:bg-paper">
+      <th>Tablet</th><th>Status</th><th>People</th><th>Battery</th><th>Last report</th><th>Policy</th></tr></thead><tbody>{ds.map(d => <tr key={d.id} className="hover:bg-paper">
         {canManage && <td><input type="checkbox" className="size-5 accent-brand" aria-label={`Select ${d.name}`} checked={picked.includes(d.id)} onChange={e => setPicked(p => e.target.checked ? [...p, d.id] : p.filter(x => x !== d.id))} /></td>}
-        <td><Link className="font-medium text-brand hover:underline" to={'/devices/' + d.id}>{d.name}</Link><span className="block text-sm whitespace-nowrap text-mute">{[d.asset_tag, d.model].filter(Boolean).join(', ')}</span></td><td><DeviceTag d={d} /> <LiveTag d={d} /></td><td className="whitespace-nowrap">{d.employee_name ?? <span className="text-mute">Unassigned</span>}</td>
+        <td><Link className="font-medium text-brand hover:underline" to={'/devices/' + d.id}>{d.name}</Link><span className="block text-sm whitespace-nowrap text-mute">{[d.asset_tag, d.model].filter(Boolean).join(', ')}</span></td><td><DeviceTag d={d} /> <LiveTag d={d} /></td><td title={d.staff.join(', ')}>{d.staff.length ? <><span className="whitespace-nowrap">{d.employee_name ?? <span className="text-mute">Not known who has it</span>}</span><span className="block text-sm whitespace-nowrap text-mute">{d.staff.length === 1 ? 'Only person' : `${d.staff.length} people share it`}</span></> : <span className="text-mute">Nobody</span>}</td>
         <td className="tabular-nums">{d.battery == null ? '-' : `${d.battery}%`}{d.charging && <span className="block text-sm text-mute">Charging</span>}</td><td className="whitespace-nowrap">{since(d.last_seen_at)}</td><td><PolicyTag d={d} /><span className="mt-1 block text-sm whitespace-nowrap text-mute">{d.policy_name}</span></td></tr>)}</tbody></table>}</Loaded></div></div>
     {adding && <AddDevice names={(q.data ?? []).map(d => d.name)} onClose={() => { setAdding(false); q.reload() }} />}
     {updating && <Confirm title={`Update ${old.length} ${old.length === 1 ? 'tablet' : 'tablets'} to ${latest!.name}?`} text="DeviceGuard closes for a moment on each tablet while it installs. Everything else keeps running." action="Update" onYes={() => run(async () => { const n = await db.rpc<number>('send_command', { p_devices: old.map(d => d.id), p_type: 'update' }); toast(`Update sent to ${n} tablets`) }, '')} onClose={() => setUpdating(false)} />}
@@ -43,13 +43,13 @@ export default function Devices() {
 /** "Tab 04" after "Tab 01" to "Tab 03" */
 const nextName = (names: string[]) => { const n = names.map(x => +(/^tab\D*(\d+)$/i.exec(x.trim())?.[1] ?? 0)); return 'Tab ' + String(Math.max(0, ...n) + 1).padStart(2, '0') }
 function AddDevice({ names, onClose }: { names: string[]; onClose: () => void }) {
-  const emps = useList<Employee>('employees', { eq: { active: true }, order: 'name' }, 0), [f, set] = useState({ name: nextName(names), asset_tag: '', employee_id: '' }), [made, setMade] = useState<{ id: string; name: string } | null>(null), [error, setError] = useState('')
-  const save = async (e: FormEvent) => { e.preventDefault(); setError(''); try { setMade({ id: await db.insert('devices', { name: f.name.trim(), asset_tag: f.asset_tag.trim() || null, employee_id: f.employee_id || null }), name: f.name }) } catch (x) { setError(explain(x)) } }
+  const emps = useList<Employee>('employees', { eq: { active: true }, order: 'name' }, 0), [f, set] = useState({ name: nextName(names), asset_tag: '' }), [people, setPeople] = useState<string[]>([]), [made, setMade] = useState<{ id: string; name: string } | null>(null), [error, setError] = useState('')
+  const save = async (e: FormEvent) => { e.preventDefault(); setError(''); try { const id = await db.insert('devices', { name: f.name.trim(), asset_tag: f.asset_tag.trim() || null }); setMade({ id, name: f.name }); if (people.length) await run(() => db.rpc('set_tablet_staff', { p_device: id, p_people: people }), '') } catch (x) { setError(explain(x)) } }
   if (made) return <CodeModal id={made.id} name={made.name} onClose={onClose} now />
   return <Modal title="Add tablet" onClose={onClose}><form className="space-y-4" onSubmit={save}>
     <Field label="Tablet name"><input className="field" required autoFocus value={f.name} onChange={e => set({ ...f, name: e.target.value })} /></Field>{names.some(n => n.trim().toLowerCase() === f.name.trim().toLowerCase()) && <p className="text-warn">Another tablet already has this name.</p>}
     <Field label="Asset tag (optional)"><input className="field" value={f.asset_tag} onChange={e => set({ ...f, asset_tag: e.target.value })} /></Field>
-    <Field label="Assign to"><select className="field" value={f.employee_id} onChange={e => set({ ...f, employee_id: e.target.value })}><option value="">Nobody yet</option>{emps.data?.map(e => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}</select></Field>
+    <Pick label="People who share it" find="Find a name or ID" empty="No employees yet. You can add them later." items={(emps.data ?? []).map(e => ({ id: e.id, name: e.name, more: [e.code, e.department].filter(Boolean).join(', ') }))} value={people} onChange={setPeople} />
     {error && <p role="alert" className="text-bad">{error}</p>}<button className="btn btn-main w-full">Add and get code</button></form></Modal>
 }
 export function CodeModal({ id, name, onClose, now }: { id: string; name: string; onClose: () => void; now?: boolean }) {

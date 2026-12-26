@@ -12,6 +12,8 @@ export type Device = {
   location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
   signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
   online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null; live: boolean; live_now: boolean; lost_since: string | null; lost_message: string | null; lost_phone: string | null
+  /** Everyone who may use the tablet. employee_name is who has it now. */
+  staff: string[]
 }
 export type Employee = { id: string; code: string; name: string; phone: string | null; department: string | null; active: boolean }
 export type Policy = {
@@ -29,9 +31,10 @@ export type Settings = {
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
-export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string; from_employee: string | null; to_employee: string | null }
-export type HandoverToday = { device_id: string; tablet: string; employee_id: string; employee: string; employee_code: string; phone: string | null; no: number | null; done_at: string | null; from_name: string | null; to_name: string | null; expected: boolean }
-export type HandoverMiss = { day: string; device_id: string; employee_id: string }
+export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string; from_employee: string | null; to_employee: string | null; holder_id: string | null; holder_name: string | null }
+export type Staff = { device_id: string; employee_id: string }
+export type HandoverToday = { device_id: string; tablet: string; employee_id: string | null; employee: string | null; employee_code: string | null; phone: string | null; staff: string[]; no: number | null; done_at: string | null; from_name: string | null; to_name: string | null; expected: boolean }
+export type HandoverMiss = { day: string; device_id: string; employee_id: string | null }
 export type Query = { eq?: Record<string, unknown>; gte?: [string, string]; lte?: [string, string]; isNull?: string; order?: string; desc?: boolean; limit?: number }
 export interface Backend {
   list<T>(table: string, q?: Query): Promise<T[]>
