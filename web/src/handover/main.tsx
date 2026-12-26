@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { ArrowLeft, ArrowRight, Camera, Check, CircleCheck, LogOut, Plus, RefreshCw, ShieldAlert, TabletSmartphone, Trash2, TriangleAlert, UserRound } from 'lucide-react'
 import '@fontsource-variable/public-sans'
 import './handover.css'
+import CameraView from './Camera'
 import Stage from './Stage'
 import { words as t } from './words'
 
@@ -23,8 +24,10 @@ type Form = typeof blank
 /** Photo 0 is the front, 1 the back, 2 the person taking the tablet, 3 to 5 are extra. Kept with the form, because some phones restart the page after using the camera. */
 type Draft = { who: string; f: Form; photos: (string | null)[]; step: number }
 const fresh = (who = ''): Draft => ({ who, f: blank, photos: [null, null, null], step: 0 })
-const keep = (k: string, v: string | null) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch { /* full or blocked: the page still works */ } }
-const kept = (k: string) => { try { return sessionStorage.getItem(k) } catch { return null } }
+// localStorage, because the sign-in and the form must survive when Android closes the browser. Everything goes after two hours without use.
+const names = ['handover_token', 'handover2', 'handover_at'], idle = 2 * 3600e3
+const keep = (k: string, v: string | null) => { try { if (v === null) return localStorage.removeItem(k); localStorage.setItem('handover_at', String(Date.now())); localStorage.setItem(k, v) } catch { /* full or blocked: the page still works */ } }
+const kept = (k: string) => { try { if (Date.now() - Number(localStorage.getItem('handover_at')) > idle) names.forEach(n => localStorage.removeItem(n)); return localStorage.getItem(k) } catch { return null } }
 const load = (): Draft => { try { return JSON.parse(kept('handover2')!) ?? fresh() } catch { return fresh() } }
 const phoneOk = (p: string) => /^[+0-9 -]{10,20}$/.test(p.trim()) && p.replace(/\D/g, '').length >= 10
 
@@ -40,7 +43,7 @@ const lean = { onPointerMove: (e: PointerEvent<HTMLElement>) => { if (e.pointerT
 
 function App() {
   const [token, setToken] = useState(() => kept('handover_token')), [me, setMe] = useState<Me | null>(null), [offline, setOffline] = useState(false), [note, setNote] = useState(''), [draft, setDraft] = useState(load), { f, photos, step } = draft
-  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [taking, setTaking] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState('')
+  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [taking, setTaking] = useState(-1), [camera, setCamera] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState('')
   const ticket = useRef<{ id: string; ticket: string; sent: number[] } | null>(null), top = useRef<HTMLHeadingElement>(null)
   const leave = (why = '') => { if (token && !demo && !why) rpc('handover_logout', { p_token: token }).catch(() => {}); keep('handover_token', null); setToken(null); setMe(null); setNote(why); setDone(null); setAgree(false); ticket.current = null; if (!why) setDraft(fresh()) }
   const open = async (tk = token) => {
@@ -66,10 +69,11 @@ function App() {
   }
   const go = (s: number) => { setDraft(x => ({ ...x, step: s })); setError(''); setSide('front'); requestAnimationFrame(() => { top.current?.focus({ preventScroll: true }); top.current?.closest('main')?.scrollTo(0, 0); scrollTo(0, 0) }) }
   const next = () => { const e = check(step); if (e) return setError(e); go(step + 1) }
+  const put = (i: number, p: string) => { const n = [...photos]; n[i] = p; change({ photos: n }); if (i < 2) setSide(i === 1 || !n[1] ? 'back' : 'front') }
   const photo = async (i: number, file?: File) => {
     if (!file) return
     setTaking(i); setError('')
-    try { const p = await shrink(file), n = [...photos]; n[i] = p; change({ photos: n }); if (i < 2) setSide(i === 1 || !n[1] ? 'back' : 'front') } catch { setError(t.badPhoto) }
+    try { put(i, await shrink(file)) } catch { setError(t.badPhoto) }
     setTaking(-1)
   }
   const send = async () => {
@@ -102,9 +106,8 @@ function App() {
   const at = done ? 1 : [-1, -.45, .1, .55][step] ?? -1
   const phone = (k: 'from_phone' | 'to_phone') => <label className="mt-3 block"><span className="font-medium">{t.phone}</span><input className="in" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={f[k]} onChange={e => set({ [k]: e.target.value })} /></label>
   const hits = people.filter(p => `${p.name} ${p.code}`.toLowerCase().includes(find.trim().toLowerCase()))
-  const slot = (i: number, label: string, help?: string) => <div key={i} className="min-w-0"><label {...lean} className={`lean relative block aspect-[3/2] overflow-hidden rounded-xl border-2 focus-within:outline-3 focus-within:outline-amber ${photos[i] ? 'border-teal' : 'border-dashed border-[#8fa39d] bg-[#f4f7f5]'}`} onPointerEnter={() => i < 2 && setSide(i ? 'back' : 'front')}>
-      <input type="file" accept="image/*" capture="environment" className="absolute inset-0 z-10 size-full cursor-pointer opacity-0" aria-label={`${label}: ${photos[i] ? t.again : t.tap}`} disabled={taking >= 0} onChange={e => { photo(i, e.target.files?.[0]); e.target.value = '' }} />
-      {photos[i] ? <img src={photos[i]!} alt={label} className="size-full object-cover" /> : <span className="grid size-full place-content-center justify-items-center gap-1 p-2 text-center text-teal">{taking === i ? <span className="font-medium">{t.working}</span> : <>{i === 2 ? <UserRound size={36} strokeWidth={1.6} /> : i < 2 ? <Camera size={34} strokeWidth={1.6} /> : <Plus size={30} />}<b className="font-bold">{i < 3 ? t.tap : label}</b>{help && <span className="text-[15px] leading-tight text-mute">{help}</span>}</>}</span>}</label>
+  const slot = (i: number, label: string, help?: string) => <div key={i} className="min-w-0"><button type="button" {...lean} aria-label={`${label}: ${photos[i] ? t.again : t.tap}`} disabled={taking >= 0} onClick={() => { setError(''); setCamera(i) }} className={`lean relative block aspect-[3/2] w-full overflow-hidden rounded-xl border-2 ${photos[i] ? 'border-teal' : 'border-dashed border-[#8fa39d] bg-[#f4f7f5]'}`} onPointerEnter={() => i < 2 && setSide(i ? 'back' : 'front')}>
+      {photos[i] ? <img src={photos[i]!} alt={label} className="size-full object-cover" /> : <span className="grid size-full place-content-center justify-items-center gap-1 p-2 text-center text-teal">{taking === i ? <span className="font-medium">{t.working}</span> : <>{i === 2 ? <UserRound size={36} strokeWidth={1.6} /> : i < 2 ? <Camera size={34} strokeWidth={1.6} /> : <Plus size={30} />}<b className="font-bold">{i < 3 ? t.tap : label}</b>{help && <span className="text-[15px] leading-tight text-mute">{help}</span>}</>}</span>}</button>
     <div className="mt-1 flex min-h-10 items-center justify-between gap-2"><span className="leading-tight font-medium">{i < 3 || photos[i] ? label : ''}</span>{photos[i] && (i < 3 ? <span className="flex shrink-0 items-center gap-1 text-teal"><Check size={18} />{t.again}</span> : <button className="flex min-h-10 items-center gap-1 text-bad" onClick={() => change({ photos: photos.filter((_, n) => n !== i) })}><Trash2 size={16} />{t.remove}</button>)}</div></div>
   const row = (k: string, v: ReactNode, s: number) => <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div className="min-w-0"><dt className="text-[15px] text-mute">{k}</dt><dd className="font-medium break-words">{v}</dd></div><button className="min-h-10 shrink-0 px-2 text-teal underline" onClick={() => go(s)}>{t.edit}<span className="sr-only"> {k}</span></button></div>
   const extras = photos.length - 3
@@ -134,6 +137,7 @@ function App() {
             <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div><dt className="mb-1 text-[15px] text-mute">{t.steps[1]}</dt><dd className="flex flex-wrap gap-2">{photos.map((p, i) => p && <img key={i} src={p} alt={[t.front, t.back, t.person][i] ?? t.extra} className="h-16 w-20 rounded-md object-cover" />)}</dd></div><button className="min-h-10 px-2 text-teal underline" onClick={() => go(1)}>{t.edit}</button></div>
             {row(t.steps[2], `${f.condition && t[f.condition]}, ${t.battery} ${f.battery}%`, 2)}{row(t.accessories, parts.filter(a => f.accessories[a]).map(a => t[a]).join(', ') || t.nothing, 2)}{row(t.remarks, f.remarks, 2)}</dl>
           <label className="mt-5 flex gap-3 rounded-xl bg-[#f4f7f5] p-4"><input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-teal" checked={agree} onChange={e => { setAgree(e.target.checked); setError('') }} /><span className="font-medium">{t.agree}</span></label></>}
+        {camera >= 0 && <CameraView title={camera === 0 ? t.front : camera === 1 ? t.back : camera === 2 ? taker?.name ?? t.person : t.extra} onPhoto={p => { put(camera, p); setCamera(-1) }} onFile={x => { photo(camera, x); setCamera(-1) }} onClose={() => setCamera(-1)} />}
         {error && <p role="alert" className="mt-5 flex gap-2 rounded-lg bg-[#fbeee9] p-3 font-medium text-bad"><TriangleAlert size={22} className="shrink-0" />{error}</p>}
         <div className="mt-6 flex items-center justify-between gap-3">{step > 0 ? <button className="plain" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft size={20} />{t.prev}</button> : <span />}{step < 3 ? <button className="go" disabled={taking >= 0} onClick={next}>{t.next}<ArrowRight size={20} /></button> : <button className="go" disabled={busy} onClick={send}>{busy ? t.sending : t.send}</button>}</div></>}
     </div></main></div>
