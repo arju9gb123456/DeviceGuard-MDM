@@ -84,8 +84,14 @@ do $$ declare f text; g text; begin
 end $$;
 
 -- Handover page: everyone on the tablet's list sees it and can hand it to someone else on the list
-alter table public.handovers add column holder_id uuid, add column holder_name text;
+alter table public.handovers add column holder_id uuid, add column holder_name text, add column spots jsonb, add column place text;
 comment on column public.handovers.holder_id is 'Who had the tablet according to the records when this entry was started';
+comment on column public.handovers.spots is 'Where each photo was taken: [{lat,lng,acc,at}]';
+comment on column public.handovers.place is 'The area all photos were taken in, empty when outside, null when not known';
+-- The first area that holds every spot. The phone''s own uncertainty counts in its favour, up to 200 m.
+create function public.spots_place(p jsonb) returns text language sql stable set search_path = '' as $$
+  select case when exists (select 1 from public.zones) then coalesce((select z.name from public.zones z where not exists (
+    select 1 from jsonb_array_elements(p) s where z.radius_m + least((s->>'acc')::float, 200) < 12742000 * asin(least(1, sqrt(power(sin(radians((s->>'lat')::float - z.lat)/2),2) + cos(radians((s->>'lat')::float))*cos(radians(z.lat))*power(sin(radians((s->>'lng')::float - z.lng)/2),2))))) order by z.radius_m limit 1), '') end $$;
 create or replace function public.handover_me(p_token text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare e public.employees := public.handover_employee(p_token);
 begin
@@ -109,8 +115,12 @@ begin
   if jsonb_typeof(p->'battery') is distinct from 'number' then raise exception 'missing_battery'; end if;
   if coalesce(p->>'condition','') not in ('good','marks','damaged') then raise exception 'missing_condition'; end if;
   if length(trim(coalesce(p->>'remarks',''))) < 2 then raise exception 'missing_remarks'; end if;
-  insert into public.handovers (device_id,tablet,from_employee,from_name,from_code,from_phone,to_employee,to_name,to_code,to_phone,condition,accessories,battery,remarks,holder_id,holder_name)
-  values (d.id, d.name, e.id, e.name, e.code, fp, r.id, r.name, r.code, tp, p->>'condition', array(select k from jsonb_each(p->'accessories') x(k,v) where v = 'true'::jsonb and k = any('{charger,cable,cover,pen}') order by k), (p->>'battery')::int, trim(p->>'remarks'), d.employee_id, (select name from public.employees where id = d.employee_id))
+  if jsonb_typeof(p->'spots') is distinct from 'array' then raise exception 'missing_spots'; end if;
+  if jsonb_array_length(p->'spots') not between 3 and 6 or exists (select 1 from jsonb_array_elements(p->'spots') s where jsonb_typeof(s->'lat') is distinct from 'number' or jsonb_typeof(s->'lng') is distinct from 'number' or jsonb_typeof(s->'acc') is distinct from 'number') then raise exception 'missing_spots'; end if;
+  if exists (select 1 from jsonb_array_elements(p->'spots') s where abs((s->>'lat')::float) > 90 or abs((s->>'lng')::float) > 180 or (s->>'acc')::float < 0) then raise exception 'missing_spots'; end if;
+  insert into public.handovers (device_id,tablet,from_employee,from_name,from_code,from_phone,to_employee,to_name,to_code,to_phone,condition,accessories,battery,remarks,holder_id,holder_name,spots,place)
+  values (d.id, d.name, e.id, e.name, e.code, fp, r.id, r.name, r.code, tp, p->>'condition', array(select k from jsonb_each(p->'accessories') x(k,v) where v = 'true'::jsonb and k = any('{charger,cable,cover,pen}') order by k), (p->>'battery')::int, trim(p->>'remarks'), d.employee_id, (select name from public.employees where id = d.employee_id),
+    (select jsonb_agg(jsonb_build_object('lat',s->'lat','lng',s->'lng','acc',s->'acc','at',left(s->>'at',30))) from jsonb_array_elements(p->'spots') s), public.spots_place(p->'spots'))
   returning id into h;
   insert into public.handover_tickets values (h, public.sha(t));
   return jsonb_build_object('id', h, 'ticket', t);
@@ -118,8 +128,10 @@ end $$;
 create or replace function public.finish_handover(p_id uuid, p_ticket text) returns bigint language plpgsql security definer set search_path = '' as $$
 declare h public.handovers; f text[];
 begin
-  select x.* into h from public.handovers x join public.handover_tickets t on t.handover_id = x.id where x.id = p_id and x.status = 'open' and t.hash = public.sha(p_ticket) for update of x;
+  select x.* into h from public.handovers x join public.handover_tickets t on t.handover_id = x.id where x.id = p_id and t.hash = public.sha(p_ticket) for update of x;
   if h.id is null then raise exception 'bad_link'; end if;
+  -- Sent twice because the first answer got lost: the entry is there already
+  if h.status = 'done' then return h.no; end if;
   select array_agg(name order by name) into f from storage.objects where bucket_id = 'handovers' and name like p_id::text || '/' || p_ticket || '/%';
   if not coalesce(f @> array[p_id::text||'/'||p_ticket||'/1.jpg', p_id::text||'/'||p_ticket||'/2.jpg', p_id::text||'/'||p_ticket||'/3.jpg'], false) then raise exception 'photos_missing'; end if;
   if (select count(*) from public.tablet_staff where device_id = h.device_id and employee_id in (h.from_employee, h.to_employee)) <> 2 then raise exception 'not_your_tablet'; end if;
@@ -127,7 +139,7 @@ begin
   update public.devices set employee_id = h.to_employee where id = h.device_id and enrollment_state <> 'revoked' and employee_id is not distinct from h.holder_id;
   if not found then raise exception 'holder_changed'; end if;
   update public.handovers set status = 'done', photos = f where id = p_id;
-  delete from public.handover_tickets where handover_id = p_id;
+  delete from public.handover_tickets t using public.handovers x where x.id = t.handover_id and x.status = 'done' and x.created_at < now() - interval '1 day';
   update public.employees set phone = h.from_phone where id = h.from_employee and coalesce(phone,'') = '';
   update public.employees set phone = h.to_phone where id = h.to_employee and coalesce(phone,'') = '';
   delete from public.handover_misses where device_id = h.device_id and day = public.local_day(now());
@@ -165,5 +177,5 @@ do $$ declare f text; g text; begin
   g := replace(f, 'why text;', 'w text; ds uuid[];'); if g = f then raise exception 'import vars not changed'; end if; execute g;
 end $$;
 
-revoke all on function public.on_holder(), public.on_staff_removed(), public.staff_changed(uuid[]), public.set_tablet_staff(uuid,uuid[]), public.set_employee_tablets(uuid,uuid[]) from public, anon, authenticated;
+revoke all on function public.on_holder(), public.on_staff_removed(), public.staff_changed(uuid[]), public.spots_place(jsonb), public.set_tablet_staff(uuid,uuid[]), public.set_employee_tablets(uuid,uuid[]) from public, anon, authenticated;
 grant execute on function public.set_tablet_staff(uuid,uuid[]), public.set_employee_tablets(uuid,uuid[]) to authenticated;

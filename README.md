@@ -43,7 +43,7 @@ Login ke baad **Settings > Recovery PIN sabse pehle set karo.**
 
 1. Panel > Employees > **Add employee**: naam, ID, PIN, phone, aur wahi **Tablets this person can use** mein tablet tick karo. Ek tablet kitne bhi logon ko de sakte ho (rotation ke liye 4 ya zyada). **Add many** mein Excel ki rows paste karo; kai tablets `;` se alag karo.
 2. Tablet ke page par **People on this tablet** se poori team ek saath badal sakte ho. Tablets ki list mein **Under 4 people** filter kam staff wale tablets dikhata hai.
-3. Shift badalne par tablet dene wala login karke form bharta hai. Use sirf apne tablets dikhte hain, aur lene wala usi tablet ki team mein se chunta hai. Har field aur teen photo zaroori hain. Entry ke baad **Who has it now** apne aap badal jata hai.
+3. Shift badalne par tablet dene wala login karke form bharta hai. Use sirf apne tablets dikhte hain, aur lene wala usi tablet ki team mein se chunta hai. Har field aur teen photo zaroori hain. Photo sirf live khinchti hai (gallery se nahi), aur us par lat/long, time, naam aur tablet number chhapta hai; Location band ho to photo nahi khinchegi. Area se bahar li gayi photo par panel mein "Outside area" dikhta hai. Entry ke baad **Who has it now** apne aap badal jata hai.
 4. Panel > Handovers: **Entries** (photos, Excel), **Today** (kis tablet ka nahi bhara), **Monthly record** (har employee ka mahina). Har tablet ki roz ek entry; working days par tay time ke baad alert. Time aur on/off Settings mein.
 
 Photos private hain (Storage bucket `handovers`), sirf panel ke login se khulti hain.

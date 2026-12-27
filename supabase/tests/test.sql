@@ -164,9 +164,10 @@ do $$ declare t text; t2 text; m jsonb; r jsonb; r2 jsonb; b jsonb; n bigint; g 
  t:=handover_login(' h01 ','111111')->>'token'; m:=handover_me(t);
  assert m->>'name'='Hari' and jsonb_array_length(m->'tablets')=1 and m->'tablets'->0->>'name'='Shift A', m::text; assert m::text not like '%222222%';
  g:=(select p->>'id' from jsonb_array_elements(m->'tablets'->0->'people') p where p->>'code'='H02'); assert g is not null and jsonb_array_length(m->'tablets'->0->'people')=1 and (m->'tablets'->0->>'mine')::boolean, 'only people on this tablet';
- b:=jsonb_build_object('device_id',m->'tablets'->0->>'id','to',g,'to_phone','9000000002','condition','good','accessories','{"charger":true,"cable":false,"cover":true,"pen":false}'::jsonb,'battery',80,'remarks','ok');
- foreach x in array array['to','to_phone','condition','accessories','battery','remarks'] loop perform pg_temp.fails(format('select start_handover(%L,%L)',t,b-x),'missing_'); end loop;
+ b:=jsonb_build_object('device_id',m->'tablets'->0->>'id','to',g,'to_phone','9000000002','condition','good','accessories','{"charger":true,"cable":false,"cover":true,"pen":false}'::jsonb,'battery',80,'remarks','ok','spots','[{"lat":23.2685,"lng":77.3072,"acc":12,"at":"x"},{"lat":23.2686,"lng":77.3072,"acc":15},{"lat":23.2685,"lng":77.3073,"acc":20}]'::jsonb);
+ foreach x in array array['to','to_phone','condition','accessories','battery','remarks','spots'] loop perform pg_temp.fails(format('select start_handover(%L,%L)',t,b-x),'missing_'); end loop;
  perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"accessories":{"charger":true}}'),'missing_accessories'); perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"battery":101}'),'violates check');
+ perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"spots":[{"lat":1,"lng":2,"acc":3}]}'),'missing_spots'); perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||'{"spots":[{"lat":1,"lng":2,"acc":3},{"lat":91,"lng":2,"acc":3},{"lat":1,"lng":2,"acc":3}]}'),'missing_spots');
  perform pg_temp.fails(format('select start_handover(%L,%L)',t,b||jsonb_build_object('device_id',gen_random_uuid())),'not_your_tablet');
  t2:=handover_login('H02','222222')->>'token'; assert jsonb_array_length(handover_me(t2)->'tablets')=2 and handover_me(t2)->'tablets'->0->>'holder'='Hari' and not (handover_me(t2)->'tablets'->0->>'mine')::boolean;
  x:=handover_login('H07','777777')->>'token'; assert handover_me(x)->'tablets'='[]'; perform pg_temp.fails(format('select start_handover(%L,%L)',x,b),'not_your_tablet');
@@ -176,7 +177,7 @@ do $$ declare t text; t2 text; m jsonb; r jsonb; r2 jsonb; b jsonb; n bigint; g 
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r2->>'ticket')||'/3.jpg'),'row-level security');
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/7.jpg'),'row-level security');
  insert into storage.objects(bucket_id,name) values ('handovers',(r->>'id')||'/'||(r->>'ticket')||'/3.jpg'); assert (select count(*) from storage.objects)=0, 'anon cannot list photos';
- perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link'); n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null;
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link'); n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null; assert finish_handover((r->>'id')::uuid,r->>'ticket')=n, 'sending twice gives the same entry';
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/5.jpg'),'row-level security');
  assert handover_me(t)->'tablets'->0->>'holder'='Gita Rao' and (handover_me(t2)->'tablets'->0->>'mine')::boolean, 'the taker has it, both still see it';
  insert into storage.objects(bucket_id,name) select 'handovers',(r2->>'id')||'/'||(r2->>'ticket')||'/'||k||'.jpg' from generate_series(1,3) k; perform pg_temp.fails(format('select finish_handover(%L,%L)',r2->>'id',r2->>'ticket'),'holder_changed');
@@ -185,7 +186,7 @@ do $$ declare t text; t2 text; m jsonb; r jsonb; r2 jsonb; b jsonb; n bigint; g 
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000003';
 do $$ begin assert (select count(*) from handovers)=0 and (select count(*) from storage.objects)=0 and (select count(*) from handover_today)=0, 'pending user sees nothing'; end $$; select pg_temp.fails($$select import_employees('[]')$$,'not_allowed');
 set request.uid='00000000-0000-0000-0000-000000000002';
-do $$ declare n int; begin assert (select from_name='Hari' and to_code='H02' and to_phone='9000000002' and accessories='{charger,cover}' and array_length(photos,1)=4 from handovers where status='done'); assert (select no is not null from handover_today where tablet='Shift A'); delete from handovers; get diagnostics n=row_count; assert n=0, 'viewer cannot delete'; end $$;
+do $$ declare n int; begin assert (select from_name='Hari' and to_code='H02' and to_phone='9000000002' and accessories='{charger,cover}' and array_length(photos,1)=4 and jsonb_array_length(spots)=3 and spots->0->>'acc'='12' from handovers where status='done'); assert (select no is not null from handover_today where tablet='Shift A'); delete from handovers; get diagnostics n=row_count; assert n=0, 'viewer cannot delete'; end $$;
 set request.uid='00000000-0000-0000-0000-000000000001'; select set_employee_pin((select id from employees where code='H02'),'333333');
 reset role; select pg_temp.fails(format('select handover_me(%L)',(select val from v where k='t2')),'signed_out');
 -- missing entries: not on the day of allotment, once per day, one push for all, closed by an entry
@@ -207,4 +208,7 @@ do $$ declare a uuid:=(select id from devices where name='Shift A'); b uuid:=(se
 select pg_temp.fails($$delete from tablet_staff$$,'permission denied');
 set request.uid='00000000-0000-0000-0000-000000000002'; select pg_temp.fails($$select set_tablet_staff(gen_random_uuid(),'{}')$$,'not_allowed'); select pg_temp.fails($$select set_employee_tablets(gen_random_uuid(),'{}')$$,'not_allowed');
 reset role;
+delete from zones; do $$ declare near jsonb:='[{"lat":23.2685,"lng":77.3072,"acc":12},{"lat":23.2700,"lng":77.3072,"acc":12},{"lat":23.2685,"lng":77.3072,"acc":12}]'; begin
+ assert spots_place(near) is null; insert into zones(name,lat,lng,radius_m) values ('Campus',23.2685,77.3072,300),('City',23.2685,77.3072,20000);
+ assert spots_place(near)='Campus' and spots_place(near||'[{"lat":23.2800,"lng":77.3072,"acc":12}]')='City' and spots_place(near||'[{"lat":24,"lng":77.3072,"acc":5000}]')='', 'every photo counts'; end $$;
 \echo ALL TESTS PASSED

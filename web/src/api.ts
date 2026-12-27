@@ -31,7 +31,7 @@ export type Settings = {
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }
-export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string; from_employee: string | null; to_employee: string | null; holder_id: string | null; holder_name: string | null }
+export type Handover = { id: string; no: number; device_id: string | null; tablet: string; from_name: string; from_code: string; from_phone: string; to_name: string; to_code: string; to_phone: string; condition: 'good' | 'marks' | 'damaged'; accessories: string[]; battery: number | null; remarks: string; photos: string[]; status: string; created_at: string; from_employee: string | null; to_employee: string | null; holder_id: string | null; holder_name: string | null; spots: { lat: number; lng: number; acc: number; at: string }[] | null; place: string | null }
 export type Staff = { device_id: string; employee_id: string }
 export type HandoverToday = { device_id: string; tablet: string; employee_id: string | null; employee: string | null; employee_code: string | null; phone: string | null; staff: string[]; no: number | null; done_at: string | null; from_name: string | null; to_name: string | null; expected: boolean }
 export type HandoverMiss = { day: string; device_id: string; employee_id: string | null }

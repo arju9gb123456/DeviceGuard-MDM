@@ -5,12 +5,15 @@ import { ArrowLeft, ArrowRight, Camera, Check, CircleCheck, LogOut, Plus, Refres
 import '@fontsource-variable/public-sans'
 import './handover.css'
 import CameraView from './Camera'
+import { useSpot, type Spot } from './place'
 import Stage from './Stage'
 import { words as t } from './words'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined, pub = import.meta.env.VITE_SUPABASE_KEY as string | undefined
-const demo = new URLSearchParams(location.search).has('demo') || !url || !pub
-const sb = demo ? null : createClient(url!, pub!, { auth: { persistSession: false, autoRefreshToken: false } })
+const demo = new URLSearchParams(location.search).has('demo') || !url || !pub, sample = demo && !new URLSearchParams(location.search).has('gps')
+// A request that hangs on a slow connection ends after 45 seconds, so that the button can be pressed again
+const limited: typeof fetch = (u, o) => { const c = new AbortController(), id = setTimeout(() => c.abort(), 45e3); return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(id)) }
+const sb = demo ? null : createClient(url!, pub!, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: limited } })
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 async function rpc<T>(name: string, args: object): Promise<T> { const { data, error } = await sb!.rpc(name, args); if (error) throw new Error(error.message); return data as T }
 
@@ -22,28 +25,22 @@ const parts = ['charger', 'cable', 'cover', 'pen'] as const, conditions = ['good
 const blank = { device_id: '', from_phone: '', to: '', to_phone: '', condition: '' as '' | typeof conditions[number], accessories: {} as Record<string, boolean>, battery: null as number | null, remarks: '' }
 type Form = typeof blank
 /** Photo 0 is the front, 1 the back, 2 the person taking the tablet, 3 to 5 are extra. Kept with the form, because some phones restart the page after using the camera. */
-type Draft = { who: string; f: Form; photos: (string | null)[]; step: number }
-const fresh = (who = ''): Draft => ({ who, f: blank, photos: [null, null, null], step: 0 })
+type Draft = { who: string; f: Form; photos: (string | null)[]; spots: (Spot | null)[]; step: number }
+const fresh = (who = ''): Draft => ({ who, f: blank, photos: [null, null, null], spots: [null, null, null], step: 0 })
 // localStorage, because the sign-in and the form must survive when Android closes the browser. Everything goes after two hours without use.
 const names = ['handover_token', 'handover2', 'handover_at'], idle = 2 * 3600e3
 const keep = (k: string, v: string | null) => { try { if (v === null) return localStorage.removeItem(k); localStorage.setItem('handover_at', String(Date.now())); localStorage.setItem(k, v) } catch { /* full or blocked: the page still works */ } }
 const kept = (k: string) => { try { if (Date.now() - Number(localStorage.getItem('handover_at')) > idle) names.forEach(n => localStorage.removeItem(n)); return localStorage.getItem(k) } catch { return null } }
-const load = (): Draft => { try { return JSON.parse(kept('handover2')!) ?? fresh() } catch { return fresh() } }
+const load = (): Draft => { try { const d = JSON.parse(kept('handover2')!) as Draft; return d?.spots ? d : fresh() } catch { return fresh() } }
 const phoneOk = (p: string) => /^[+0-9 -]{10,20}$/.test(p.trim()) && p.replace(/\D/g, '').length >= 10
 
 /** The tablet that is with them, or their only one */
 const first = (ts: Me['tablets']) => (ts.length === 1 ? ts[0] : ts.filter(x => x.mine).length === 1 ? ts.find(x => x.mine) : null)?.id ?? ''
-/** Smaller file, upright, and without the place and phone details a camera adds. */
-async function shrink(file: File) {
-  const img = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-  return c.toDataURL('image/jpeg', 0.78)
-}
 const lean = { onPointerMove: (e: PointerEvent<HTMLElement>) => { if (e.pointerType !== 'mouse') return; const r = e.currentTarget.getBoundingClientRect(), s = e.currentTarget.style; s.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * 16 + 'deg'); s.setProperty('--rx', -((e.clientY - r.top) / r.height - .5) * 16 + 'deg') }, onPointerLeave: (e: PointerEvent<HTMLElement>) => { e.currentTarget.style.removeProperty('--ry'); e.currentTarget.style.removeProperty('--rx') } }
 
 function App() {
-  const [token, setToken] = useState(() => kept('handover_token')), [me, setMe] = useState<Me | null>(null), [offline, setOffline] = useState(false), [note, setNote] = useState(''), [draft, setDraft] = useState(load), { f, photos, step } = draft
-  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [taking, setTaking] = useState(-1), [camera, setCamera] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState('')
+  const [token, setToken] = useState(() => kept('handover_token')), [me, setMe] = useState<Me | null>(null), [offline, setOffline] = useState(false), [note, setNote] = useState(''), [draft, setDraft] = useState(load), { f, photos, spots, step } = draft
+  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [camera, setCamera] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState('')
   const ticket = useRef<{ id: string; ticket: string; sent: number[] } | null>(null), top = useRef<HTMLHeadingElement>(null)
   const leave = (why = '') => { if (token && !demo && !why) rpc('handover_logout', { p_token: token }).catch(() => {}); keep('handover_token', null); setToken(null); setMe(null); setNote(why); setDone(null); setAgree(false); ticket.current = null; if (!why) setDraft(fresh()) }
   const open = async (tk = token) => {
@@ -60,29 +57,23 @@ function App() {
   useEffect(() => { if (!done) keep('handover2', JSON.stringify(draft)) }, [draft, done])
   // Any change after a failed send starts a new entry, so the record always matches what is on the screen
   const change = (d: Partial<Draft>) => { setDraft(x => ({ ...x, ...d })); setError(''); if (d.f || d.photos) ticket.current = null }
-  const set = (p: Partial<Form>) => change({ f: { ...f, ...p } }), tablet = me?.tablets.find(x => x.id === f.device_id), people = tablet?.people ?? [], taker = people.find(x => x.id === f.to)
+  const set = (p: Partial<Form>) => change({ f: { ...f, ...p } }), tablet = me?.tablets.find(x => x.id === f.device_id), people = tablet?.people ?? [], taker = people.find(x => x.id === f.to), place = useSpot(!!me && step === 1 && !done, sample)
   const check = (s: number): string => {
     if (s === 0) return !tablet ? t.needTablet : !me!.phone && !phoneOk(f.from_phone) ? t.badPhone : !taker ? t.needTo : !taker.phone && !phoneOk(f.to_phone) ? t.badPhone : ''
-    if (s === 1) return photos[0] && photos[1] && photos[2] ? '' : t.needPhotos
+    if (s === 1) return [0, 1, 2].every(i => photos[i] && spots[i]) ? '' : t.needPhotos
     if (s === 2) return !f.condition ? t.needCondition : parts.some(a => typeof f.accessories[a] !== 'boolean') ? t.needAccessories : f.battery === null ? t.needBattery : f.remarks.trim().length < 2 ? t.needRemarks : ''
     return agree ? '' : t.needAgree
   }
   const go = (s: number) => { setDraft(x => ({ ...x, step: s })); setError(''); setSide('front'); requestAnimationFrame(() => { top.current?.focus({ preventScroll: true }); top.current?.closest('main')?.scrollTo(0, 0); scrollTo(0, 0) }) }
   const next = () => { const e = check(step); if (e) return setError(e); go(step + 1) }
-  const put = (i: number, p: string) => { const n = [...photos]; n[i] = p; change({ photos: n }); if (i < 2) setSide(i === 1 || !n[1] ? 'back' : 'front') }
-  const photo = async (i: number, file?: File) => {
-    if (!file) return
-    setTaking(i); setError('')
-    try { put(i, await shrink(file)) } catch { setError(t.badPhoto) }
-    setTaking(-1)
-  }
+  const put = (i: number, p: string, s: Spot) => { const n = [...photos], m = [...spots]; n[i] = p; m[i] = s; change({ photos: n, spots: m }); if (i < 2) setSide(i === 1 || !n[1] ? 'back' : 'front') }
   const send = async () => {
     for (const s of [0, 1, 2, 3]) { const e = check(s); if (e) { if (s < 3) go(s); return setError(e) } }
     setBusy(true); setError('')
     try {
       let no = 42
       if (demo) await wait(1200); else {
-        const tk = ticket.current ??= { ...(await rpc<{ id: string; ticket: string }>('start_handover', { p_token: token, p: f })), sent: [] }
+        const tk = ticket.current ??= { ...(await rpc<{ id: string; ticket: string }>('start_handover', { p_token: token, p: { ...f, spots: spots.filter((_, i) => photos[i]) } })), sent: [] }
         const list = photos.filter(Boolean) as string[]
         await Promise.all(list.map(async (p, i) => {
           if (tk.sent.includes(i)) return
@@ -97,7 +88,7 @@ function App() {
       const m = String((e as Error).message ?? e)
       if (m.includes('signed_out')) return setBusy(false), leave(t.signedOut)
       if (/bad_link|photos_missing|holder_changed/.test(m)) ticket.current = null // the next try sends everything again
-      setError(!navigator.onLine || /fetch|network/i.test(m) ? t.offline : m.includes('too_many') ? t.busy : m.includes('holder_changed') ? t.moved : /not_your_tablet|missing_taker/.test(m) ? t.gone : m.includes('missing_phone') ? t.badPhone : t.failed)
+      setError(!navigator.onLine || /fetch|network|abort/i.test(m) ? t.offline : m.includes('too_many') ? t.busy : m.includes('holder_changed') ? t.moved : /not_your_tablet|missing_taker/.test(m) ? t.gone : m.includes('missing_phone') ? t.badPhone : t.failed)
     }
     setBusy(false)
   }
@@ -106,9 +97,9 @@ function App() {
   const at = done ? 1 : [-1, -.45, .1, .55][step] ?? -1
   const phone = (k: 'from_phone' | 'to_phone') => <label className="mt-3 block"><span className="font-medium">{t.phone}</span><input className="in" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={f[k]} onChange={e => set({ [k]: e.target.value })} /></label>
   const hits = people.filter(p => `${p.name} ${p.code}`.toLowerCase().includes(find.trim().toLowerCase()))
-  const slot = (i: number, label: string, help?: string) => <div key={i} className="min-w-0"><button type="button" {...lean} aria-label={`${label}: ${photos[i] ? t.again : t.tap}`} disabled={taking >= 0} onClick={() => { setError(''); setCamera(i) }} className={`lean relative block aspect-[3/2] w-full overflow-hidden rounded-xl border-2 ${photos[i] ? 'border-teal' : 'border-dashed border-[#8fa39d] bg-[#f4f7f5]'}`} onPointerEnter={() => i < 2 && setSide(i ? 'back' : 'front')}>
-      {photos[i] ? <img src={photos[i]!} alt={label} className="size-full object-cover" /> : <span className="grid size-full place-content-center justify-items-center gap-1 p-2 text-center text-teal">{taking === i ? <span className="font-medium">{t.working}</span> : <>{i === 2 ? <UserRound size={36} strokeWidth={1.6} /> : i < 2 ? <Camera size={34} strokeWidth={1.6} /> : <Plus size={30} />}<b className="font-bold">{i < 3 ? t.tap : label}</b>{help && <span className="text-[15px] leading-tight text-mute">{help}</span>}</>}</span>}</button>
-    <div className="mt-1 flex min-h-10 items-center justify-between gap-2"><span className="leading-tight font-medium">{i < 3 || photos[i] ? label : ''}</span>{photos[i] && (i < 3 ? <span className="flex shrink-0 items-center gap-1 text-teal"><Check size={18} />{t.again}</span> : <button className="flex min-h-10 items-center gap-1 text-bad" onClick={() => change({ photos: photos.filter((_, n) => n !== i) })}><Trash2 size={16} />{t.remove}</button>)}</div></div>
+  const slot = (i: number, label: string, help?: string) => <div key={i} className="min-w-0"><button type="button" {...lean} aria-label={`${label}: ${photos[i] ? t.again : t.tap}`} onClick={() => { setError(''); setCamera(i) }} className={`lean relative block aspect-[3/2] w-full overflow-hidden rounded-xl border-2 ${photos[i] ? 'border-teal' : 'border-dashed border-[#8fa39d] bg-[#f4f7f5]'}`} onPointerEnter={() => i < 2 && setSide(i ? 'back' : 'front')}>
+      {photos[i] ? <img src={photos[i]!} alt={label} className="size-full object-cover" /> : <span className="grid size-full place-content-center justify-items-center gap-1 p-2 text-center text-teal">{i === 2 ? <UserRound size={36} strokeWidth={1.6} /> : i < 2 ? <Camera size={34} strokeWidth={1.6} /> : <Plus size={30} />}<b className="font-bold">{i < 3 ? t.tap : label}</b>{help && <span className="text-[15px] leading-tight text-mute">{help}</span>}</span>}</button>
+    <div className="mt-1 flex min-h-10 items-center justify-between gap-2"><span className="leading-tight font-medium">{i < 3 || photos[i] ? label : ''}</span>{photos[i] && (i < 3 ? <span className="flex shrink-0 items-center gap-1 text-teal"><Check size={18} />{t.again}</span> : <button className="flex min-h-10 items-center gap-1 text-bad" onClick={() => change({ photos: photos.filter((_, n) => n !== i), spots: spots.filter((_, n) => n !== i) })}><Trash2 size={16} />{t.remove}</button>)}</div></div>
   const row = (k: string, v: ReactNode, s: number) => <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div className="min-w-0"><dt className="text-[15px] text-mute">{k}</dt><dd className="font-medium break-words">{v}</dd></div><button className="min-h-10 shrink-0 px-2 text-teal underline" onClick={() => go(s)}>{t.edit}<span className="sr-only"> {k}</span></button></div>
   const extras = photos.length - 3
 
@@ -121,12 +112,12 @@ function App() {
       {!me ? <Login note={note} done={tk => { keep('handover_token', tk); setToken(tk); setNote(''); open(tk) }} /> : done ? <section className="py-6" aria-live="polite"><CircleCheck size={56} className="text-teal" /><h2 className="mt-3 text-3xl font-bold">{t.done}</h2><p className="mt-2 text-xl">{done.tablet}. {t.now} <b>{done.to}</b></p><p className="mt-6 text-mute">{t.number}</p><p className="text-6xl font-bold text-teal tabular-nums">{done.no}</p><p className="mt-2">{new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p><p className="mt-4 text-mute">{t.keep}</p><div className="mt-6 flex flex-wrap gap-3">{me.tablets.length > 1 && <button className="go" onClick={again}>{t.another}</button>}<button className={me.tablets.length > 1 ? 'plain' : 'go'} onClick={() => leave()}>{t.logout}</button></div></section> : !me.tablets.length ? <section className="py-8"><TabletSmartphone size={52} strokeWidth={1.5} className="text-teal" /><h2 className="mt-3 text-3xl font-bold">{t.noTablet}</h2><p className="mt-2 text-lg text-mute">{t.noTabletHelp}</p><p className="mt-4 font-medium">{me.name}, ID {me.code}</p><button className="go mt-6" onClick={() => { setMe(null); open() }}><RefreshCw size={19} />{t.refresh}</button></section> : <>
         <ol className="mb-5 grid grid-cols-4 gap-1.5" aria-label={t.title}>{t.steps.map((s, i) => <li key={s}><button className={`w-full rounded text-left text-[15px] leading-tight ${i === step ? 'font-bold text-teal' : 'text-mute'}`} aria-current={i === step ? 'step' : undefined} disabled={i > step} style={{ cursor: i > step ? 'default' : 'pointer' }} onClick={() => go(i)}><span className={`mb-1.5 block h-1.5 rounded-full ${i <= step ? 'bg-teal' : 'bg-line'}`} />{s}</button></li>)}</ol>
         <h2 ref={top} tabIndex={-1} className="mb-1 text-2xl font-bold outline-none lg:text-3xl">{[t.tablet, t.photoTitle, t.condition, t.steps[3]][step]}</h2>
-        {step === 0 && <div className="grid gap-5">{me.tablets.length === 1 ? <p className="text-4xl font-bold text-teal">{me.tablets[0].name}</p> : <div role="radiogroup" aria-label={t.tablet} className="flex flex-wrap gap-2">{me.tablets.map(x => <button key={x.id} role="radio" aria-checked={x.id === f.device_id} className={`min-h-15 rounded-lg border-2 px-4 py-1.5 text-left leading-tight ${x.id === f.device_id ? 'border-teal bg-teal text-white' : 'border-line'}`} onClick={() => x.id !== f.device_id && (set({ device_id: x.id, to: '', to_phone: '' }), setFind(''))}><b className="block text-lg">{x.name}</b>{(x.mine || x.holder) && <span className="text-[15px]">{x.mine ? t.mine : `${t.withOther} ${x.holder}`}</span>}</button>)}</div>}
+        {step === 0 && <div className="grid gap-5">{me.tablets.length === 1 ? <p className="text-4xl font-bold text-teal">{me.tablets[0].name}</p> : <div role="radiogroup" aria-label={t.tablet} className="flex flex-wrap gap-2">{me.tablets.map(x => <button key={x.id} role="radio" aria-checked={x.id === f.device_id} className={`min-h-15 rounded-lg border-2 px-4 py-1.5 text-left leading-tight ${x.id === f.device_id ? 'border-teal bg-teal text-white' : 'border-line'}`} onClick={() => x.id !== f.device_id && (change({ f: { ...f, device_id: x.id, to: '', to_phone: '' }, photos: fresh().photos, spots: fresh().spots }), setFind(''))}><b className="block text-lg">{x.name}</b>{(x.mine || x.holder) && <span className="text-[15px]">{x.mine ? t.mine : `${t.withOther} ${x.holder}`}</span>}</button>)}</div>}
           {tablet && !tablet.mine && tablet.holder && <p className="flex gap-2 rounded-lg bg-[#f8efd9] p-3 text-[#7a5108]"><TriangleAlert size={22} className="shrink-0" />{t.elsewhere(tablet.holder)}</p>}
           <section className="rounded-xl border-l-8 border-amber bg-[#f4f7f5] p-4"><h3 className="text-[15px] text-mute">{t.from}</h3><p className="text-xl font-bold">{me.name}</p><p className="text-mute">ID {me.code}{me.phone && `, ${me.phone}`}</p>{!me.phone && phone('from_phone')}</section>
           <section className="rounded-xl border-l-8 border-[#3cab96] bg-[#f4f7f5] p-4"><h3 className={taker ? 'text-[15px] text-mute' : 'mb-2 text-xl font-bold'}>{t.to}</h3>
-            {taker ? <><div className="flex items-start justify-between gap-3"><div><p className="text-xl font-bold">{taker.name}</p><p className="text-mute">ID {taker.code}</p></div><button className="min-h-10 px-2 text-teal underline" onClick={() => { set({ to: '', to_phone: '' }); setFind('') }}>{t.another_person}</button></div>{!taker.phone && phone('to_phone')}</>
-              : !tablet ? <p className="text-mute">{t.needTablet}</p> : !people.length ? <p className="text-mute">{t.alone}</p> : <>{people.length > 6 && <input className="in mb-2" aria-label={t.find} placeholder={t.find} autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />}<ul className="grid max-h-64 gap-1 overflow-y-auto">{hits.map(p => <li key={p.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-white px-3 text-left hover:bg-[#e3efec]" onClick={() => set({ to: p.id, to_phone: '' })}><span className="font-medium">{p.name}</span><span className="text-mute">{p.code}</span></button></li>)}{!hits.length && <li className="py-2 text-mute">{t.noPerson}</li>}</ul></>}</section>
+            {taker ? <><div className="flex items-start justify-between gap-3"><div><p className="text-xl font-bold">{taker.name}</p><p className="text-mute">ID {taker.code}</p></div><button className="min-h-10 px-2 text-teal underline" onClick={() => { change({ f: { ...f, to: '', to_phone: '' }, photos: photos.map((p, n) => n === 2 ? null : p), spots: spots.map((p, n) => n === 2 ? null : p) }); setFind('') }}>{t.another_person}</button></div>{!taker.phone && phone('to_phone')}</>
+              : !tablet ? <p className="text-mute">{t.needTablet}</p> : !people.length ? <p className="text-mute">{t.alone}</p> : <>{people.length > 6 && <input className="in mb-2" aria-label={t.find} placeholder={t.find} autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />}<ul className="grid max-h-64 gap-1 overflow-y-auto">{hits.map(p => <li key={p.id}><button className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-white px-3 text-left hover:bg-[#e3efec]" onClick={() => change({ f: { ...f, to: p.id, to_phone: '' }, photos: photos.map((p, n) => n === 2 ? null : p), spots: spots.map((p, n) => n === 2 ? null : p) })}><span className="font-medium">{p.name}</span><span className="text-mute">{p.code}</span></button></li>)}{!hits.length && <li className="py-2 text-mute">{t.noPerson}</li>}</ul></>}</section>
           <p className="text-[15px] text-mute">{t.all} {t.privacy}</p></div>}
         {step === 1 && <><p className="mb-4 text-mute">{t.photoHelp}</p><div className="grid grid-cols-2 gap-x-4 gap-y-2">{slot(0, t.front)}{slot(1, t.back)}{slot(2, taker ? `${taker.name}` : t.person, t.personHelp)}{Array.from({ length: Math.min(3, extras + 1) }, (_, n) => slot(n + 3, t.extra, t.extraHelp))}</div></>}
         {step === 2 && <div className="grid gap-6"><div role="radiogroup" aria-label={t.condition} className="mt-2 grid grid-cols-3 gap-2.5">{conditions.map(c => <button key={c} role="radio" aria-checked={f.condition === c} {...lean} className={`lean flex min-h-32 flex-col justify-between rounded-xl border-2 p-3 text-left ${f.condition === c ? (c === 'damaged' ? 'border-bad bg-[#fbeee9]' : c === 'marks' ? 'border-[#c98216] bg-[#fdf5e6]' : 'border-teal bg-[#e3efec]') : 'border-line bg-white'}`} onClick={() => set({ condition: c })}><Mini c={c} /><span><b className="block leading-tight">{t[c]}</b><span className="block text-[15px] leading-tight text-mute">{t[`${c}Help`]}</span></span></button>)}</div>
@@ -137,9 +128,9 @@ function App() {
             <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div><dt className="mb-1 text-[15px] text-mute">{t.steps[1]}</dt><dd className="flex flex-wrap gap-2">{photos.map((p, i) => p && <img key={i} src={p} alt={[t.front, t.back, t.person][i] ?? t.extra} className="h-16 w-20 rounded-md object-cover" />)}</dd></div><button className="min-h-10 px-2 text-teal underline" onClick={() => go(1)}>{t.edit}</button></div>
             {row(t.steps[2], `${f.condition && t[f.condition]}, ${t.battery} ${f.battery}%`, 2)}{row(t.accessories, parts.filter(a => f.accessories[a]).map(a => t[a]).join(', ') || t.nothing, 2)}{row(t.remarks, f.remarks, 2)}</dl>
           <label className="mt-5 flex gap-3 rounded-xl bg-[#f4f7f5] p-4"><input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-teal" checked={agree} onChange={e => { setAgree(e.target.checked); setError('') }} /><span className="font-medium">{t.agree}</span></label></>}
-        {camera >= 0 && <CameraView title={camera === 0 ? t.front : camera === 1 ? t.back : camera === 2 ? taker?.name ?? t.person : t.extra} onPhoto={p => { put(camera, p); setCamera(-1) }} onFile={x => { photo(camera, x); setCamera(-1) }} onClose={() => setCamera(-1)} />}
+        {camera >= 0 && <CameraView title={camera === 0 ? t.front : camera === 1 ? t.back : camera === 2 ? taker?.name ?? t.person : t.extra} who={`${tablet!.name}, ${me!.name} (${me!.code})${camera === 2 ? ` to ${taker?.name ?? ''}` : ''}`} place={place} onPhoto={(p, s) => { put(camera, p, s); setCamera(-1) }} onClose={() => setCamera(-1)} />}
         {error && <p role="alert" className="mt-5 flex gap-2 rounded-lg bg-[#fbeee9] p-3 font-medium text-bad"><TriangleAlert size={22} className="shrink-0" />{error}</p>}
-        <div className="mt-6 flex items-center justify-between gap-3">{step > 0 ? <button className="plain" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft size={20} />{t.prev}</button> : <span />}{step < 3 ? <button className="go" disabled={taking >= 0} onClick={next}>{t.next}<ArrowRight size={20} /></button> : <button className="go" disabled={busy} onClick={send}>{busy ? t.sending : t.send}</button>}</div></>}
+        <div className="mt-6 flex items-center justify-between gap-3">{step > 0 ? <button className="plain" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft size={20} />{t.prev}</button> : <span />}{step < 3 ? <button className="go" onClick={next}>{t.next}<ArrowRight size={20} /></button> : <button className="go" disabled={busy} onClick={send}>{busy ? t.sending : t.send}</button>}</div></>}
     </div></main></div>
 }
 function Login({ note, done }: { note: string; done: (token: string) => void }) {
