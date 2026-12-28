@@ -74,7 +74,7 @@ class BootReceiver : BroadcastReceiver() {
                     Queue.get(context).addEvent("app_updated", BuildConfig.VERSION_NAME)
                     val store = Store(context)
                     store.updateCommand?.let { Queue.get(context).addResult(it, true, "Now on ${BuildConfig.VERSION_NAME}") }
-                    store.updateCommand = null
+                    store.updateCommand = null; store.have = null
                 }
             }
             LostMode(context).refresh()
@@ -206,20 +206,20 @@ class AgentService : Service() {
         return START_STICKY
     }
 
-    private var following = false
+    private var following = 0L
     private val fixes = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) { r.lastLocation?.let { SyncEngine.latest = it } }
     }
     private val awake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "deviceguard:live").apply { setReferenceCounted(false) } }
 
-    /** Keeps GPS warm and the processor awake, only while live tracking is on. */
+    /** Keeps GPS warm and the processor awake while live tracking is on. `every` is the time between readings, 0 for off. */
     @SuppressLint("MissingPermission")
-    private fun follow(on: Boolean) {
-        if (on) awake.acquire(120_000L) // renewed on every pass
-        if (on == following) return
+    private fun follow(every: Long) {
+        if (every > 0) awake.acquire(150_000L) // renewed on every pass
+        if (every == following) return
         val gps = LocationServices.getFusedLocationProviderClient(this)
-        following = on && SyncEngine.has(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        if (following) gps.requestLocationUpdates(LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L).setMinUpdateIntervalMillis(5_000L).build(), fixes, Looper.getMainLooper())
+        following = if (SyncEngine.has(this, Manifest.permission.ACCESS_FINE_LOCATION)) every else 0
+        if (following > 0) gps.requestLocationUpdates(LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, every).setMinUpdateIntervalMillis(every / 2).build(), fixes, Looper.getMainLooper())
         else { gps.removeLocationUpdates(fixes); SyncEngine.latest = null; if (awake.isHeld) awake.release() }
     }
 
@@ -230,10 +230,11 @@ class AgentService : Service() {
             val result = try { SyncEngine(this).run().also { if (it == null) runCatching { Updater(this).automatic() } } } finally { Agent.letGo() }
             if (result == "device_revoked") { Agent.stop(this); return }
             Agent.scheduleWake(this)
-            val live = SyncEngine(this).live()
-            follow(live)
-            // Live: every 10 seconds. In use: look for changes every 20 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
-            withTimeoutOrNull(if (live) 10_000L else if (power.isInteractive) 20_000L else 300_000L) { wake.receive() }
+            val engine = SyncEngine(this)
+            val pace = if (engine.live()) engine.pace() else 300_000L
+            follow(if (pace <= 60_000L) pace else 0)
+            // Live: see pace(). In use: look for changes every 30 seconds. Idle: every 5 minutes, less in deep sleep. Unlocking checks at once.
+            withTimeoutOrNull(if (power.isInteractive) minOf(pace, 30_000L) else pace) { wake.receive() }
         }
     }
 
@@ -246,5 +247,5 @@ class AgentService : Service() {
             .setOngoing(true).setContentIntent(open).build()
     }
 
-    override fun onDestroy() { runCatching { follow(false) }; runCatching { unregisterReceiver(events) }; runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { follow(0) }; runCatching { unregisterReceiver(events) }; runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }; scope.cancel(); super.onDestroy() }
 }

@@ -9,8 +9,8 @@ const noZones: Zone[] = []
 export const toPins = (ds: Device[]): Pin[] => ds.filter(d => d.lat != null && d.enrollment_state !== 'pending').map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, title: d.name, text: `${holder(d)}, ${since(d.location_at)}, within ${Math.round(d.accuracy ?? 0)} m`, stale: old(d), radius: d.accuracy ?? 0, battery: d.battery, alert: d.open_alerts > 0 }))
 
 export default function MapPage() {
-  const [fast, setFast] = useState(false), q = useList<Device>('device_overview', { order: 'name' }, fast ? 5000 : 20000), zones = useList<Zone>('zones', {}, 60000), go = useNavigate(), [find, setFind] = useState('')
-  useEffect(() => setFast(!!q.data?.some(d => d.live_now)), [q.data])
+  const [fast, setFast] = useState(false), q = useList<Device>('device_overview', { order: 'name' }, fast ? 5000 : 15000), zones = useList<Zone>('zones', {}, 60000), go = useNavigate(), [find, setFind] = useState('')
+  useEffect(() => setFast(!!q.data?.some(d => d.urgent)), [q.data])
   const shown = useMemo(() => (q.data ?? []).filter(d => `${d.name} ${d.staff.join(' ')}`.toLowerCase().includes(find.toLowerCase())), [q.data, find])
   const pins = useMemo(() => toPins(shown), [shown])
   return <><Head title="Map" sub="Green: reported in the last hour. Grey: older. The level is the battery, a dot means an alert." />

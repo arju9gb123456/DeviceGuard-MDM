@@ -11,7 +11,7 @@ export type Device = {
   network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; wifi_mac: string | null; wifi_mac_used: string | null; location_permission: boolean | null
   location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
   signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
-  online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null; live: boolean; live_now: boolean; lost_since: string | null; lost_message: string | null; lost_phone: string | null
+  online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null; live: boolean; live_now: boolean; urgent: boolean; lost_since: string | null; lost_message: string | null; lost_phone: string | null
   /** Everyone who may use the tablet. employee_name is who has it now. */
   staff: string[]
 }
@@ -27,7 +27,7 @@ export type Audit = { id: number; actor: string; action: string; device_id: stri
 export type Loc = { id: number; device_id: string; lat: number; lng: number; accuracy: number | null; recorded_at: string }
 export type Settings = {
   report_minutes: number; offline_minutes: number; low_battery: number; location_enabled: boolean; work_hours_only: boolean; work_start: string; work_end: string
-  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; auto_update: boolean; handover_daily: boolean; handover_by: string; google_maps_key: string | null; contact_phone: string | null
+  work_days: number[]; timezone: string; retention_days: number; wifi_failsafe_hours: number; auto_update: boolean; always_live: boolean; handover_daily: boolean; handover_by: string; google_maps_key: string | null; contact_phone: string | null
 }
 export type Zone = { id: string; name: string; lat: number; lng: number; radius_m: number; lock_on_exit: boolean }
 export type DeviceEvent = { id: number; device_id: string; type: string; detail: string; at: string }

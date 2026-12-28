@@ -212,4 +212,19 @@ reset role;
 delete from zones; do $$ declare near jsonb:='[{"lat":23.2685,"lng":77.3072,"acc":12},{"lat":23.2700,"lng":77.3072,"acc":12},{"lat":23.2685,"lng":77.3072,"acc":12}]'; begin
  assert spots_place(near) is null; insert into zones(name,lat,lng,radius_m) values ('Campus',23.2685,77.3072,300),('City',23.2685,77.3072,20000);
  assert spots_place(near)='Campus' and spots_place(near||'[{"lat":23.2800,"lng":77.3072,"acc":12}]')='City' and spots_place(near||'[{"lat":24,"lng":77.3072,"acc":5000}]')='', 'every photo counts'; end $$;
+-- always live, short answers, and the place without history
+do $$ declare d uuid; sec text := 'live-secret'; r jsonb; r2 jsonb; n int; st text := '{"battery":50,"charging":false,"is_device_owner":true,"location_permission":true,"location_enabled":true,"policy_state":"applied","policy_errors":[]'; begin
+ update settings set work_hours_only=false, location_enabled=true; delete from zones;
+ insert into devices(name,enrollment_state) values ('Live one','active') returning id into d; insert into device_status(device_id) values (d) on conflict do nothing;
+ insert into device_credentials(device_id,secret_hash) values (d, sha(sec));
+ r := device_sync(d,sec,(st||'}')::jsonb); assert not (r->'settings'->>'steady')::boolean and not (r->'settings'->>'live')::boolean and r ? 'policy' and r ? 'commands' and length(r->>'have')=32, r::text;
+ r2 := device_sync(d,sec,(st||',"have":"'||(r->>'have')||'"}')::jsonb); assert (r2->>'same')::boolean and not r2 ? 'policy' and r2 ? 'commands' and r2 ? 'rotate' and r2 ? 'server_time', r2::text;
+ update settings set always_live=true; r2 := device_sync(d,sec,(st||',"have":"'||(r->>'have')||'"}')::jsonb);
+ assert not r2 ? 'same' and (r2->'settings'->>'steady')::boolean and not (r2->'settings'->>'live')::boolean and not (r2->'settings'->>'urgent')::boolean, 'old apps are not sped up'; assert (select live_now and not urgent from device_overview where id=d);
+ select count(*) into n from device_locations where device_id=d;
+ perform device_sync(d,sec,(st||',"here":{"lat":23.27,"lng":77.31,"accuracy":9,"at":"'||now()||'"}}')::jsonb);
+ assert (select lat=23.27 and location_at=now() from device_status where device_id=d) and (select count(*) from device_locations where device_id=d)=n, 'place without history';
+ perform device_sync(d,sec,(st||'}')::jsonb, jsonb_build_array(jsonb_build_object('lat',1,'lng',1,'accuracy',5,'recorded_at',now()-interval '5 minutes'))); assert (select lat=23.27 from device_status where device_id=d), 'an older point does not move it back';
+ perform device_sync(d,sec,(st||',"here":{"lat":999,"lng":1,"at":"'||now()+interval '1 minute'||'"}}')::jsonb); assert (select lat=23.27 from device_status where device_id=d); 
+ update settings set location_enabled=false; perform device_sync(d,sec,(st||',"here":{"lat":20,"lng":70,"accuracy":9,"at":"'||now()+interval '1 minute'||'"}}')::jsonb); assert (select lat=23.27 from device_status where device_id=d), 'location switched off'; end $$;
 \echo ALL TESTS PASSED

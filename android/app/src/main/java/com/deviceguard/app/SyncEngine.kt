@@ -47,9 +47,9 @@ class SyncEngine(private val ctx: Context) {
         if (!store.enrolled) return@synchronized "not_enrolled"
         if (store.revoked) return@synchronized "device_revoked"
         try {
-            val fresh = latest?.takeIf { live() && System.currentTimeMillis() - it.time < 30_000 }
+            val fresh = latest?.takeIf { live() && System.currentTimeMillis() - it.time < maxOf(30_000, pace() * 3 / 2) }
             if (fresh != null) record(fresh)
-            else if (locationDue(forceLocation) || live() && System.currentTimeMillis() - store.lastLocation > 60_000) runCatching { captureLocation() }
+            else if (locationDue(forceLocation) || live() && System.currentTimeMillis() - store.lastLocation > maxOf(60_000, pace() - 5_000)) runCatching { captureLocation() }
             // A second pass reports command results and a changed policy straight away.
             var again = exchange()
             var passes = 0
@@ -83,12 +83,15 @@ class SyncEngine(private val ctx: Context) {
         queue.markSent(resIds)
         if (sendApps) store.lastApps = System.currentTimeMillis()
         store.lastSync = System.currentTimeMillis()
-        store.policy = r.optJSONObject("policy")
-        store.settings = r.getJSONObject("settings")
-        store.recovery = r.optJSONObject("recovery")
-        store.deviceName = r.text("device_name")
-        store.assignedTo = r.text("assigned_to")
-        store.signedIn = r.text("signed_in")
+        if (!r.optBoolean("same")) { // "same": nothing changed since the last full answer
+            store.policy = r.optJSONObject("policy")
+            store.settings = r.getJSONObject("settings")
+            store.recovery = r.optJSONObject("recovery")
+            store.deviceName = r.text("device_name")
+            store.assignedTo = r.text("assigned_to")
+            store.signedIn = r.text("signed_in")
+            store.have = r.text("have"); store.haveAt = System.currentTimeMillis()
+        }
         LostMode(ctx).refresh()
         policy.apply()
 
@@ -144,8 +147,17 @@ class SyncEngine(private val ctx: Context) {
     private fun requireOwner() { if (!policy.isOwner) error("DeviceGuard is not Device Owner on this tablet") }
 
     // ---- Location ----
-    /** Live tracking: on demand, in lost mode, or while outside the area. Work hours still apply unless the tablet is lost. */
-    fun live(): Boolean = (store.settings.optBoolean("live") || store.outside) && allowedNow()
+    /** Live tracking: always on or on demand, in lost mode, or while outside the area. Work hours still apply unless the tablet is lost. */
+    fun live(): Boolean = (store.settings.optBoolean("live") || store.settings.optBoolean("steady") || urgent()) && allowedNow()
+
+    private fun urgent() = store.outside || store.settings.optBoolean("urgent") || !store.settings.isNull("lost")
+
+    /** How often live tracking reports: 10 seconds when it matters or the tablet moves, a minute when it lies still, 5 minutes when the battery is nearly empty. */
+    fun pace(): Long {
+        val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = (b?.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) ?: 100) * 100 / (b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+        return paceFor(urgent(), level, (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0, System.currentTimeMillis() - movedAt)
+    }
 
     private fun allowedNow(): Boolean {
         val s = store.settings
@@ -179,11 +191,16 @@ class SyncEngine(private val ctx: Context) {
 
     private fun record(l: Location) {
         LostMode(ctx).checkArea(l)
-        // Live mode delivers a fix every few seconds: keep the ones that show movement, plus one a minute
-        val last = lastQueued
-        if (last != null && live() && l.time - last.time < 60_000 && l.distanceTo(last) < 10) return
-        lastQueued = l
         store.lastLocation = System.currentTimeMillis()
+        current = l
+        // Movement counts only when it is more than the two readings could be wrong
+        val from = anchor
+        val moved = from == null || l.distanceTo(from) > maxOf(25f, l.accuracy + from.accuracy)
+        if (moved) { if (from != null) movedAt = System.currentTimeMillis(); anchor = l }
+        // The history keeps every move, and one point in 10 minutes while the tablet lies still. The panel still gets each reading as "here".
+        val last = lastQueued
+        if (last != null && live() && !moved && l.time - last.time < 600_000) return
+        lastQueued = l
         queue.addLocation(
             JSONObject().put("lat", l.latitude).put("lng", l.longitude).put("accuracy", l.accuracy.toDouble())
                 .put("recorded_at", Instant.ofEpochMilli(l.time).toString())
@@ -204,7 +221,11 @@ class SyncEngine(private val ctx: Context) {
             .put("location_enabled", ctx.getSystemService(LocationManager::class.java).isLocationEnabled)
             .put("policy_state", if (policy.isOwner) store.policyState else "not_device_owner")
             .put("policy_errors", JSONArray(store.policyErrors))
+            .put("have", store.have?.takeIf { System.currentTimeMillis() - store.haveAt < 3_600_000 }) // everything once an hour, to be safe
             .put("wifi_mac", policy.wifiMac()).put("wifi_mac_used", usedMac())
+        current?.takeIf { live() && System.currentTimeMillis() - it.time < 600_000 }?.let {
+            o.put("here", JSONObject().put("lat", it.latitude).put("lng", it.longitude).put("accuracy", it.accuracy.toDouble()).put("at", Instant.ofEpochMilli(it.time).toString()))
+        }
         store.policyApplied?.split(":")?.takeIf { it.size == 2 && policy.isOwner }?.let { o.put("policy_id", it[0]).put("policy_version", it[1].toInt()) }
         return o
     }
@@ -253,6 +274,16 @@ class SyncEngine(private val ctx: Context) {
         private val LOCK = Any()
         @Volatile var latest: Location? = null
         @Volatile private var lastQueued: Location? = null
+        @Volatile private var current: Location? = null
+        @Volatile private var anchor: Location? = null
+        @Volatile private var movedAt = 0L
+
+        fun paceFor(urgent: Boolean, battery: Int, charging: Boolean, sinceMoved: Long): Long = when {
+            urgent -> 10_000L
+            battery <= 15 && !charging -> 300_000L
+            sinceMoved < 180_000L -> 10_000L
+            else -> 60_000L
+        }
 
         fun has(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 

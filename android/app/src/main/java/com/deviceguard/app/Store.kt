@@ -43,6 +43,11 @@ class Store(ctx: Context) {
         set(v) = p.edit().putBoolean("outside", v).apply()
     /** Lost mode that was ended on the tablet with the recovery PIN ("exit" or the time it was switched on). */
     var updateCommand: String? by Str("update_command")
+    /** Mark of the last full answer from the server, so that it only sends what changed. */
+    var have: String? by Str("have")
+    var haveAt: Long
+        get() = p.getLong("have_at", 0)
+        set(v) = p.edit().putLong("have_at", v).apply()
     var updateStarted: Long
         get() = p.getLong("update_started", 0)
         set(v) = p.edit().putLong("update_started", v).apply()

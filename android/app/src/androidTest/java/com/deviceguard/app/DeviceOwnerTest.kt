@@ -229,6 +229,21 @@ class DeviceOwnerTest {
     }
 
     @Test
+    fun livePace() {
+        assertEquals("lost or outside", 10_000L, SyncEngine.paceFor(true, 3, false, Long.MAX_VALUE))
+        assertEquals("moving", 10_000L, SyncEngine.paceFor(false, 60, false, 5_000))
+        assertEquals("lying still", 60_000L, SyncEngine.paceFor(false, 60, false, 600_000))
+        assertEquals("nearly empty", 300_000L, SyncEngine.paceFor(false, 15, false, 5_000))
+        assertEquals("nearly empty, on the charger", 60_000L, SyncEngine.paceFor(false, 5, true, 600_000))
+        val store = Store(ctx); val old = store.settings; val consent = store.consent
+        try {
+            store.consent = true; store.outside = false
+            store.settings = JSONObject("{\"location_enabled\":true,\"work_hours_only\":false,\"lost\":null}"); assertFalse(SyncEngine(ctx).live())
+            store.settings = JSONObject("{\"location_enabled\":true,\"work_hours_only\":false,\"lost\":null,\"steady\":true}"); assertTrue("always on", SyncEngine(ctx).live())
+        } finally { store.settings = old; store.consent = consent }
+    }
+
+    @Test
     fun offlineQueue() {
         val q = Queue.get(ctx)
         q.wipe()
