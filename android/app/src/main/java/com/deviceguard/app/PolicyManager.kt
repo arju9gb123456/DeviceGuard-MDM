@@ -23,6 +23,8 @@ class PolicyManager(private val ctx: Context) {
     private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
     private val admin = ComponentName(ctx, AdminReceiver::class.java)
     val isOwner: Boolean get() = dpm.isDeviceOwnerApp(ctx.packageName)
+    /** The tablet's own Wi-Fi address. Only a Device Owner may read it. */
+    fun wifiMac(): String? = if (isOwner) runCatching { dpm.getWifiMacAddress(admin) }.getOrNull() else null
 
     private val managedRestrictions = listOf(
         UserManager.DISALLOW_CONFIG_WIFI, UserManager.DISALLOW_INSTALL_APPS,

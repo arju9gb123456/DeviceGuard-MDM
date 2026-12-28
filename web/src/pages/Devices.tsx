@@ -11,7 +11,7 @@ const filters: Record<string, [string, (d: Device) => boolean]> = {
 export default function Devices() {
   const q = useList<Device>('device_overview', { order: 'name' }), policies = useList<Policy>('device_policies', { order: 'name' }, 0), { canManage } = useMe()
   const [params, setParams] = useSearchParams(), show = params.get('show') ?? 'all', [find, setFind] = useState(''), [picked, setPicked] = useState<string[]>([]), [adding, setAdding] = useState(false), [bulk, setBulk] = useState('')
-  const rows = (q.data ?? []).filter((filters[show] ?? filters.all)[1]).filter(d => `${d.name} ${d.asset_tag ?? ''} ${d.staff.join(' ')} ${d.model ?? ''}`.toLowerCase().includes(find.toLowerCase()))
+  const rows = (q.data ?? []).filter((filters[show] ?? filters.all)[1]).filter(d => `${d.name} ${d.asset_tag ?? ''} ${d.staff.join(' ')} ${d.model ?? ''} ${d.wifi_mac ?? ''} ${d.wifi_mac_used ?? ''}`.toLowerCase().includes(find.toLowerCase()))
   const [latest, setLatest] = useState<{ code: number; name: string } | null>(null), [updating, setUpdating] = useState(false)
   useEffect(() => { latestApp.then(setLatest) }, [])
   const old = (q.data ?? []).filter(d => d.enrollment_state === 'active' && d.is_device_owner && isOlder(d.app_version, latest?.code))

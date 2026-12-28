@@ -50,10 +50,11 @@ set role authenticated; set request.uid='00000000-0000-0000-0000-000000000001';
 do $$ begin assert send_command(array(select id from devices),'lock')=1; end $$;
 set role anon; reset request.uid;
 insert into v select 'sync',device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),
- '{"battery":9,"charging":false,"is_device_owner":true,"location_permission":true,"location_enabled":true,"policy_state":"failed","policy_errors":["x"]}',
+ '{"wifi_mac":"a4:75:b9:10:2c:0f","wifi_mac_used":"nonsense","battery":9,"charging":false,"is_device_owner":true,"location_permission":true,"location_enabled":true,"policy_state":"failed","policy_errors":["x"]}',
  jsonb_build_array(jsonb_build_object('lat',23.25,'lng',77.41,'accuracy',12,'recorded_at',now()-interval '1 hour'),
   jsonb_build_object('lat',23.26,'lng',77.42,'accuracy',9,'recorded_at',now()),jsonb_build_object('lat',999,'lng',1,'recorded_at',now()),
   jsonb_build_object('lat',1,'lng',1,'recorded_at',now()+interval '1 day')),'[{"p":"a.b","n":"App"}]','[]');
+reset role; do $$ begin assert (select wifi_mac='A4:75:B9:10:2C:0F' and wifi_mac_used is null from device_status where device_id=(select val::uuid from v where k='dev')), 'mac'; end $$; set role anon;
 do $$ declare j jsonb; begin select val::jsonb into j from v where k='sync';
  assert jsonb_array_length(j->'commands')=1; assert j->'policy'->>'name'='Standard'; assert j->>'assigned_to'='Ravi'; assert j->'policy'->'packages'='["com.game.x"]'::jsonb; assert (j->'policy'->>'version')::int=5; assert j->'recovery'->>'hash' is not null; assert not (j->>'rotate')::boolean; end $$;
 insert into v select 'sync2',device_sync((select val::uuid from v where k='dev'),(select val from v where k='sec'),

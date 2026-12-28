@@ -8,7 +8,7 @@ export type Device = {
   android_version: string | null; employee_id: string | null; employee_name: string | null; employee_code: string | null; department: string | null
   policy_id: string | null; uses_default_policy: boolean; policy_name: string | null; policy_target_version: number | null
   enrollment_state: 'pending' | 'active' | 'revoked'; enrolled_at: string | null; last_seen_at: string | null; battery: number | null; charging: boolean | null
-  network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; location_permission: boolean | null
+  network: string | null; free_storage_mb: number | null; app_version: string | null; is_device_owner: boolean; wifi_mac: string | null; wifi_mac_used: string | null; location_permission: boolean | null
   location_enabled: boolean | null; policy_version: number | null; policy_state: string | null; policy_errors: string[] | null
   signed_in_name: string | null; signed_in_at: string | null; lat: number | null; lng: number | null; accuracy: number | null; location_at: string | null
   online: boolean; open_alerts: number; blocked_apps: string[]; allowed_apps: string[]; zone_id: string | null; live: boolean; live_now: boolean; lost_since: string | null; lost_message: string | null; lost_phone: string | null

@@ -22,7 +22,7 @@ const devices: Raw[] = rows.map(([battery, zone_id, y, x, s], i) => {
   return {
     id: 'd' + i, name: 'Tab ' + String(i + 1).padStart(2, '0'), asset_tag: 'DG-' + (101 + i), serial: null, notes: null, manufacturer: 'samsung', model: 'SM-X400', android_version: '16',
     employee_id: 'e' + i, own_policy: moving.includes('d' + i) ? 'p2' : null, enrollment_state: 'active', enrolled_at: ago(9000 + i * 800), last_seen_at: ago(s),
-    battery, charging: i === 7, network: 'wifi', free_storage_mb: 61000 + i * 2100, app_version: i === 3 ? '1.0.120' : '1.0.121', is_device_owner: true,
+    battery, charging: i === 7, network: 'wifi', wifi_mac: `A4:75:B9:10:2C:${(16 + i * 7).toString(16).toUpperCase().padStart(2, '0')}`, wifi_mac_used: `A4:75:B9:10:2C:${(16 + i * 7).toString(16).toUpperCase().padStart(2, '0')}`, free_storage_mb: 61000 + i * 2100, app_version: i === 3 ? '1.0.120' : '1.0.121', is_device_owner: true,
     location_permission: true, location_enabled: true, policy_version: moving.includes('d' + i) ? 2 : 4, policy_state: 'applied', policy_errors: [], signed_in_name: i < 6 ? employees[i].name : null, signed_in_at: null,
     lat: z.lat + y, lng: z.lng + x, accuracy: 14, blocked_apps: [], allowed_apps: [], zone_id, live: i === 2, lost_since: null, lost_message: null, lost_phone: null, location_at: ago(s),
   }

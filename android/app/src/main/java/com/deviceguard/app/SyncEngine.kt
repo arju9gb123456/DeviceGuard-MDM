@@ -204,9 +204,14 @@ class SyncEngine(private val ctx: Context) {
             .put("location_enabled", ctx.getSystemService(LocationManager::class.java).isLocationEnabled)
             .put("policy_state", if (policy.isOwner) store.policyState else "not_device_owner")
             .put("policy_errors", JSONArray(store.policyErrors))
+            .put("wifi_mac", policy.wifiMac()).put("wifi_mac_used", usedMac())
         store.policyApplied?.split(":")?.takeIf { it.size == 2 && policy.isOwner }?.let { o.put("policy_id", it[0]).put("policy_version", it[1].toInt()) }
         return o
     }
+
+    /** The address the current Wi-Fi network sees. Android often uses a made-up one for each network. */
+    @Suppress("DEPRECATION")
+    private fun usedMac(): String? = runCatching { ctx.getSystemService(android.net.wifi.WifiManager::class.java).connectionInfo?.macAddress }.getOrNull()?.takeIf { it != "02:00:00:00:00:00" && network() == "wifi" }
 
     private fun network(): String {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)

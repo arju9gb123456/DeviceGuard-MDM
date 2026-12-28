@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.os.UserManager
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
@@ -55,6 +56,8 @@ class DeviceOwnerTest {
         val store = Store(ctx)
         val pm = PolicyManager(ctx)
         assertTrue("must be Device Owner", pm.isOwner)
+        val mac = pm.wifiMac(); Log.i("DGTest", "wifi mac $mac")
+        assertTrue("the Wi-Fi address can be read: $mac", mac != null && mac.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")) && mac != "02:00:00:00:00:00")
 
         store.secret = "s3cret"
         assertEquals("s3cret", store.secret)
