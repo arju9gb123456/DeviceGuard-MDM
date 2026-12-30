@@ -178,12 +178,19 @@ do $$ declare t text; t2 text; m jsonb; r jsonb; r2 jsonb; b jsonb; n bigint; g 
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r2->>'ticket')||'/3.jpg'),'row-level security');
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/7.jpg'),'row-level security');
  insert into storage.objects(bucket_id,name) values ('handovers',(r->>'id')||'/'||(r->>'ticket')||'/3.jpg'); assert (select count(*) from storage.objects)=0, 'anon cannot list photos';
- perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link'); n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null; assert finish_handover((r->>'id')::uuid,r->>'ticket')=n, 'sending twice gives the same entry';
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id','nope'),'bad_link');
+ -- the taker confirms with their own PIN; the giver's PIN does not do
+ perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'not_accepted'); perform pg_temp.fails(format('select accept_handover(%L,%L,%L)',r->>'id','nope','222222'),'bad_link');
+ assert m->'tablets'->0->'people'->0->>'pin'='true' and accept_handover((r->>'id')::uuid,r->>'ticket','111111')->>'error'='wrong_pin' and accept_handover((r->>'id')::uuid,r->>'ticket',null)->>'error'='wrong_pin'; perform pg_temp.fails(format('select finish_handover(%L,%L)',r->>'id',r->>'ticket'),'not_accepted');
+ assert (accept_handover((r->>'id')::uuid,r->>'ticket','222222')->>'ok')::boolean and (accept_handover((r2->>'id')::uuid,r2->>'ticket','222222')->>'ok')::boolean;
+ n:=finish_handover((r->>'id')::uuid,r->>'ticket'); assert n is not null; assert finish_handover((r->>'id')::uuid,r->>'ticket')=n, 'sending twice gives the same entry';
  perform pg_temp.fails(format('insert into storage.objects(bucket_id,name) values (''handovers'',%L)',(r->>'id')||'/'||(r->>'ticket')||'/5.jpg'),'row-level security');
  assert handover_me(t)->'tablets'->0->>'holder'='Gita Rao' and (handover_me(t2)->'tablets'->0->>'mine')::boolean, 'the taker has it, both still see it';
  insert into storage.objects(bucket_id,name) select 'handovers',(r2->>'id')||'/'||(r2->>'ticket')||'/'||k||'.jpg' from generate_series(1,3) k; perform pg_temp.fails(format('select finish_handover(%L,%L)',r2->>'id',r2->>'ticket'),'holder_changed');
+ r:=start_handover(t2,b||jsonb_build_object('to',(select p->>'id' from jsonb_array_elements(handover_me(t2)->'tablets'->0->'people') p where p->>'code'='H01')));
+ for i in 1..4 loop assert accept_handover((r->>'id')::uuid,r->>'ticket','999999')->>'error'='wrong_pin'; end loop; assert accept_handover((r->>'id')::uuid,r->>'ticket','999999')->>'error'='locked' and accept_handover((r->>'id')::uuid,r->>'ticket','111111')->>'error'='locked', 'five wrong ones lock'; insert into v values('lock','1');
  perform handover_logout(t); perform pg_temp.fails(format('select handover_me(%L)',t),'signed_out');
- for i in 1..5 loop perform handover_login('H01','000000'); end loop; assert handover_login('H01','111111')->>'error'='locked'; insert into v values('t2',t2); end $$;
+assert handover_login('H01','111111')->>'error'='locked'; insert into v values('t2',t2); end $$;
 set role authenticated; set request.uid='00000000-0000-0000-0000-000000000003';
 do $$ begin assert (select count(*) from handovers)=0 and (select count(*) from storage.objects)=0 and (select count(*) from handover_today)=0, 'pending user sees nothing'; end $$; select pg_temp.fails($$select import_employees('[]')$$,'not_allowed');
 set request.uid='00000000-0000-0000-0000-000000000002';

@@ -17,7 +17,7 @@ const sb = demo ? null : createClient(url!, pub!, { auth: { persistSession: fals
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 async function rpc<T>(name: string, args: object): Promise<T> { const { data, error } = await sb!.rpc(name, args); if (error) throw new Error(error.message); return data as T }
 
-type Person = { id: string; name: string; code: string; phone: boolean }
+type Person = { id: string; name: string; code: string; phone: boolean; pin?: boolean }
 type Me = { name: string; code: string; phone: string; tablets: { id: string; name: string; mine: boolean; holder: string | null; people: Person[] }[] }
 const demoPeople = (...p: string[]): Person[] => p.map((x, i) => ({ id: x.slice(0, 3), code: x.slice(0, 3), name: x.slice(4), phone: i === 0 }))
 const demoMe = (): Me => ({ name: 'Karan Mehta', code: 'E05', phone: '9000000005', tablets: [{ id: 'd3', name: 'Tab 04', mine: false, holder: 'Neha Joshi', people: demoPeople('E04 Neha Joshi', 'E07 Aman Tiwari', 'E10 Meera Nair') }, { id: 'd4', name: 'Tab 05', mine: true, holder: 'Karan Mehta', people: demoPeople('E01 Ravi Verma', 'E06 Pooja Sahu', 'E08 Divya Rao') }] })
@@ -40,9 +40,9 @@ const lean = { onPointerMove: (e: PointerEvent<HTMLElement>) => { if (e.pointerT
 
 function App() {
   const [token, setToken] = useState(() => kept('handover_token')), [me, setMe] = useState<Me | null>(null), [offline, setOffline] = useState(false), [note, setNote] = useState(''), [draft, setDraft] = useState(load), { f, photos, spots, step } = draft
-  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [camera, setCamera] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState('')
+  const [error, setError] = useState(''), [side, setSide] = useState<'front' | 'back'>('front'), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [camera, setCamera] = useState(-1), [done, setDone] = useState<{ no: number; tablet: string; to: string } | null>(null), [find, setFind] = useState(''), [pin, setPin] = useState('')
   const ticket = useRef<{ id: string; ticket: string; sent: number[] } | null>(null), top = useRef<HTMLHeadingElement>(null)
-  const leave = (why = '') => { if (token && !demo && !why) rpc('handover_logout', { p_token: token }).catch(() => {}); keep('handover_token', null); setToken(null); setMe(null); setNote(why); setDone(null); setAgree(false); ticket.current = null; if (!why) setDraft(fresh()) }
+  const leave = (why = '') => { if (token && !demo && !why) rpc('handover_logout', { p_token: token }).catch(() => {}); keep('handover_token', null); setToken(null); setMe(null); setNote(why); setDone(null); setAgree(false); setPin(''); ticket.current = null; if (!why) setDraft(fresh()) }
   const open = async (tk = token) => {
     if (!tk) return
     setOffline(false)
@@ -59,12 +59,12 @@ function App() {
   const change = (d: Partial<Draft>) => { setDraft(x => ({ ...x, ...d })); setError(''); if (d.f || d.photos) ticket.current = null }
   const set = (p: Partial<Form>) => change({ f: { ...f, ...p } }), tablet = me?.tablets.find(x => x.id === f.device_id), people = tablet?.people ?? [], taker = people.find(x => x.id === f.to), place = useSpot(!!me && step === 1 && !done, sample)
   const check = (s: number): string => {
-    if (s === 0) return !tablet ? t.needTablet : !me!.phone && !phoneOk(f.from_phone) ? t.badPhone : !taker ? t.needTo : !taker.phone && !phoneOk(f.to_phone) ? t.badPhone : ''
+    if (s === 0) return !tablet ? t.needTablet : !me!.phone && !phoneOk(f.from_phone) ? t.badPhone : !taker ? t.needTo : taker.pin === false ? t.noPin(taker.name) : !taker.phone && !phoneOk(f.to_phone) ? t.badPhone : ''
     if (s === 1) return [0, 1, 2].every(i => photos[i] && spots[i]) ? '' : t.needPhotos
     if (s === 2) return !f.condition ? t.needCondition : parts.some(a => typeof f.accessories[a] !== 'boolean') ? t.needAccessories : f.battery === null ? t.needBattery : f.remarks.trim().length < 2 ? t.needRemarks : ''
-    return agree ? '' : t.needAgree
+    return !agree ? t.needAgree : /^\d{6,12}$/.test(pin) ? '' : t.needPin(taker!.name)
   }
-  const go = (s: number) => { setDraft(x => ({ ...x, step: s })); setError(''); setSide('front'); requestAnimationFrame(() => { top.current?.focus({ preventScroll: true }); top.current?.closest('main')?.scrollTo(0, 0); scrollTo(0, 0) }) }
+  const go = (s: number) => { setPin(''); setDraft(x => ({ ...x, step: s })); setError(''); setSide('front'); requestAnimationFrame(() => { top.current?.focus({ preventScroll: true }); top.current?.closest('main')?.scrollTo(0, 0); scrollTo(0, 0) }) }
   const next = () => { const e = check(step); if (e) return setError(e); go(step + 1) }
   const put = (i: number, p: string, s: Spot) => { const n = [...photos], m = [...spots]; n[i] = p; m[i] = s; change({ photos: n, spots: m }); if (i < 2) setSide(i === 1 || !n[1] ? 'back' : 'front') }
   const send = async () => {
@@ -74,6 +74,8 @@ function App() {
       let no = 42
       if (demo) await wait(1200); else {
         const tk = ticket.current ??= { ...(await rpc<{ id: string; ticket: string }>('start_handover', { p_token: token, p: { ...f, spots: spots.filter((_, i) => photos[i]) } })), sent: [] }
+        const yes = await rpc<{ ok?: boolean; error?: string }>('accept_handover', { p_id: tk.id, p_ticket: tk.ticket, p_pin: pin })
+        if (!yes.ok) { setPin(''); setBusy(false); return setError(yes.error === 'locked' ? t.pinLocked(taker!.name) : yes.error === 'no_pin' ? t.noPin(taker!.name) : t.wrongPin(taker!.name)) }
         const list = photos.filter(Boolean) as string[]
         await Promise.all(list.map(async (p, i) => {
           if (tk.sent.includes(i)) return
@@ -83,7 +85,7 @@ function App() {
         }))
         no = await rpc<number>('finish_handover', { p_id: tk.id, p_ticket: tk.ticket })
       }
-      keep('handover2', null); setDone({ no, tablet: tablet!.name, to: taker!.name }); setSide('front'); scrollTo(0, 0)
+      keep('handover2', null); setPin(''); setDone({ no, tablet: tablet!.name, to: taker!.name }); setSide('front'); scrollTo(0, 0)
     } catch (e) {
       const m = String((e as Error).message ?? e)
       if (m.includes('signed_out')) return setBusy(false), leave(t.signedOut)
@@ -92,7 +94,7 @@ function App() {
     }
     setBusy(false)
   }
-  const again = () => { ticket.current = null; setDone(null); setAgree(false); setDraft(fresh(me!.code)); setSide('front'); setMe(null); open() }
+  const again = () => { ticket.current = null; setDone(null); setAgree(false); setPin(''); setDraft(fresh(me!.code)); setSide('front'); setMe(null); open() }
 
   const at = done ? 1 : [-1, -.45, .1, .55][step] ?? -1
   const phone = (k: 'from_phone' | 'to_phone') => <label className="mt-3 block"><span className="font-medium">{t.phone}</span><input className="in" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={f[k]} onChange={e => set({ [k]: e.target.value })} /></label>
@@ -127,7 +129,8 @@ function App() {
         {step === 3 && <><dl>{row(t.tablet, tablet?.name, 0)}{row(t.give, [me.name, me.code, me.phone || f.from_phone].join(', '), 0)}{row(t.take, [taker?.name, taker?.code, f.to_phone].filter(Boolean).join(', '), 0)}
             <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div><dt className="mb-1 text-[15px] text-mute">{t.steps[1]}</dt><dd className="flex flex-wrap gap-2">{photos.map((p, i) => p && <img key={i} src={p} alt={[t.front, t.back, t.person][i] ?? t.extra} className="h-16 w-20 rounded-md object-cover" />)}</dd></div><button className="min-h-10 px-2 text-teal underline" onClick={() => go(1)}>{t.edit}</button></div>
             {row(t.steps[2], `${f.condition && t[f.condition]}, ${t.battery} ${f.battery}%`, 2)}{row(t.accessories, parts.filter(a => f.accessories[a]).map(a => t[a]).join(', ') || t.nothing, 2)}{row(t.remarks, f.remarks, 2)}</dl>
-          <label className="mt-5 flex gap-3 rounded-xl bg-[#f4f7f5] p-4"><input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-teal" checked={agree} onChange={e => { setAgree(e.target.checked); setError('') }} /><span className="font-medium">{t.agree}</span></label></>}
+          <label className="mt-5 flex gap-3 rounded-xl bg-[#f4f7f5] p-4"><input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-teal" checked={agree} onChange={e => { setAgree(e.target.checked); setError('') }} /><span className="font-medium">{t.agree}</span></label>
+          <section className="mt-4 rounded-xl border-l-8 border-[#3cab96] bg-[#f4f7f5] p-4"><label><span className="text-xl leading-tight font-bold">{t.acceptTitle(taker?.name ?? '')}</span><input className="in pin mt-2 text-xl tracking-widest" type="text" inputMode="numeric" name="taker-pin" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={12} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '')); setError('') }} /></label><p className="mt-2 text-[15px] text-mute">{demo ? t.demoPin : t.acceptHelp(tablet?.name ?? '')}</p></section></>}
         {camera >= 0 && <CameraView title={camera === 0 ? t.front : camera === 1 ? t.back : camera === 2 ? taker?.name ?? t.person : t.extra} who={`${tablet!.name}, ${me!.name} (${me!.code})${camera === 2 ? ` to ${taker?.name ?? ''}` : ''}`} place={place} onPhoto={(p, s) => { put(camera, p, s); setCamera(-1) }} onClose={() => setCamera(-1)} />}
         {error && <p role="alert" className="mt-5 flex gap-2 rounded-lg bg-[#fbeee9] p-3 font-medium text-bad"><TriangleAlert size={22} className="shrink-0" />{error}</p>}
         <div className="mt-6 flex items-center justify-between gap-3">{step > 0 ? <button className="plain" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft size={20} />{t.prev}</button> : <span />}{step < 3 ? <button className="go" onClick={next}>{t.next}<ArrowRight size={20} /></button> : <button className="go" disabled={busy} onClick={send}>{busy ? t.sending : t.send}</button>}</div></>}
