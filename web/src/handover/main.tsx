@@ -19,7 +19,7 @@ async function rpc<T>(name: string, args: object): Promise<T> { const { data, er
 
 type Person = { id: string; name: string; code: string; phone: boolean; pin?: boolean }
 type Me = { name: string; code: string; phone: string; tablets: { id: string; name: string; mine: boolean; holder: string | null; people: Person[] }[] }
-const demoPeople = (...p: string[]): Person[] => p.map((x, i) => ({ id: x.slice(0, 3), code: x.slice(0, 3), name: x.slice(4), phone: i === 0 }))
+const demoPeople = (...p: string[]): Person[] => p.map((x, i) => ({ id: x.slice(0, 3), code: x.slice(0, 3), name: x.slice(4), pin: true, phone: i === 0 }))
 const demoMe = (): Me => ({ name: 'Karan Mehta', code: 'E05', phone: '9000000005', tablets: [{ id: 'd3', name: 'Tab 04', mine: false, holder: 'Neha Joshi', people: demoPeople('E04 Neha Joshi', 'E07 Aman Tiwari', 'E10 Meera Nair') }, { id: 'd4', name: 'Tab 05', mine: true, holder: 'Karan Mehta', people: demoPeople('E01 Ravi Verma', 'E06 Pooja Sahu', 'E08 Divya Rao') }] })
 const parts = ['charger', 'cable', 'cover', 'pen'] as const, conditions = ['good', 'marks', 'damaged'] as const
 const blank = { device_id: '', from_phone: '', to: '', to_phone: '', condition: '' as '' | typeof conditions[number], accessories: {} as Record<string, boolean>, battery: null as number | null, remarks: '' }
@@ -57,12 +57,12 @@ function App() {
   useEffect(() => { if (!done) keep('handover2', JSON.stringify(draft)) }, [draft, done])
   // Any change after a failed send starts a new entry, so the record always matches what is on the screen
   const change = (d: Partial<Draft>) => { setDraft(x => ({ ...x, ...d })); setError(''); if (d.f || d.photos) ticket.current = null }
-  const set = (p: Partial<Form>) => change({ f: { ...f, ...p } }), tablet = me?.tablets.find(x => x.id === f.device_id), people = tablet?.people ?? [], taker = people.find(x => x.id === f.to), place = useSpot(!!me && step === 1 && !done, sample)
+  const set = (p: Partial<Form>) => change({ f: { ...f, ...p } }), tablet = me?.tablets.find(x => x.id === f.device_id), people = tablet?.people ?? [], taker = people.find(x => x.id === f.to), /* a server that has the PIN step says who has a PIN */ asksPin = taker?.pin !== undefined, place = useSpot(!!me && step === 1 && !done, sample)
   const check = (s: number): string => {
     if (s === 0) return !tablet ? t.needTablet : !me!.phone && !phoneOk(f.from_phone) ? t.badPhone : !taker ? t.needTo : taker.pin === false ? t.noPin(taker.name) : !taker.phone && !phoneOk(f.to_phone) ? t.badPhone : ''
     if (s === 1) return [0, 1, 2].every(i => photos[i] && spots[i]) ? '' : t.needPhotos
     if (s === 2) return !f.condition ? t.needCondition : parts.some(a => typeof f.accessories[a] !== 'boolean') ? t.needAccessories : f.battery === null ? t.needBattery : f.remarks.trim().length < 2 ? t.needRemarks : ''
-    return !agree ? t.needAgree : /^\d{6,12}$/.test(pin) ? '' : t.needPin(taker!.name)
+    return !agree ? t.needAgree : !asksPin || /^\d{6,12}$/.test(pin) ? '' : t.needPin(taker!.name)
   }
   const go = (s: number) => { setPin(''); setDraft(x => ({ ...x, step: s })); setError(''); setSide('front'); requestAnimationFrame(() => { top.current?.focus({ preventScroll: true }); top.current?.closest('main')?.scrollTo(0, 0); scrollTo(0, 0) }) }
   const next = () => { const e = check(step); if (e) return setError(e); go(step + 1) }
@@ -74,7 +74,7 @@ function App() {
       let no = 42
       if (demo) await wait(1200); else {
         const tk = ticket.current ??= { ...(await rpc<{ id: string; ticket: string }>('start_handover', { p_token: token, p: { ...f, spots: spots.filter((_, i) => photos[i]) } })), sent: [] }
-        const yes = await rpc<{ ok?: boolean; error?: string }>('accept_handover', { p_id: tk.id, p_ticket: tk.ticket, p_pin: pin })
+        const yes = !asksPin ? { ok: true } : await rpc<{ ok?: boolean; error?: string }>('accept_handover', { p_id: tk.id, p_ticket: tk.ticket, p_pin: pin })
         if (!yes.ok) { setPin(''); setBusy(false); return setError(yes.error === 'locked' ? t.pinLocked(taker!.name) : yes.error === 'no_pin' ? t.noPin(taker!.name) : t.wrongPin(taker!.name)) }
         const list = photos.filter(Boolean) as string[]
         await Promise.all(list.map(async (p, i) => {
@@ -89,6 +89,7 @@ function App() {
     } catch (e) {
       const m = String((e as Error).message ?? e)
       if (m.includes('signed_out')) return setBusy(false), leave(t.signedOut)
+      if (m.includes('not_accepted')) return location.reload() // the page was open since before the PIN step; the entry stays on the phone
       if (/bad_link|photos_missing|holder_changed/.test(m)) ticket.current = null // the next try sends everything again
       setError(!navigator.onLine || /fetch|network|abort/i.test(m) ? t.offline : m.includes('too_many') ? t.busy : m.includes('holder_changed') ? t.moved : /not_your_tablet|missing_taker/.test(m) ? t.gone : m.includes('missing_phone') ? t.badPhone : t.failed)
     }
@@ -130,7 +131,7 @@ function App() {
             <div className="flex items-start justify-between gap-3 border-b border-line py-2.5"><div><dt className="mb-1 text-[15px] text-mute">{t.steps[1]}</dt><dd className="flex flex-wrap gap-2">{photos.map((p, i) => p && <img key={i} src={p} alt={[t.front, t.back, t.person][i] ?? t.extra} className="h-16 w-20 rounded-md object-cover" />)}</dd></div><button className="min-h-10 px-2 text-teal underline" onClick={() => go(1)}>{t.edit}</button></div>
             {row(t.steps[2], `${f.condition && t[f.condition]}, ${t.battery} ${f.battery}%`, 2)}{row(t.accessories, parts.filter(a => f.accessories[a]).map(a => t[a]).join(', ') || t.nothing, 2)}{row(t.remarks, f.remarks, 2)}</dl>
           <label className="mt-5 flex gap-3 rounded-xl bg-[#f4f7f5] p-4"><input type="checkbox" className="mt-0.5 size-6 shrink-0 accent-teal" checked={agree} onChange={e => { setAgree(e.target.checked); setError('') }} /><span className="font-medium">{t.agree}</span></label>
-          <section className="mt-4 rounded-xl border-l-8 border-[#3cab96] bg-[#f4f7f5] p-4"><label><span className="text-xl leading-tight font-bold">{t.acceptTitle(taker?.name ?? '')}</span><input className="in pin mt-2 text-xl tracking-widest" type="text" inputMode="numeric" name="taker-pin" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={12} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '')); setError('') }} /></label><p className="mt-2 text-[15px] text-mute">{demo ? t.demoPin : t.acceptHelp(tablet?.name ?? '')}</p></section></>}
+          {asksPin && <section className="mt-4 rounded-xl border-l-8 border-[#3cab96] bg-[#f4f7f5] p-4"><label><span className="text-xl leading-tight font-bold">{t.acceptTitle(taker?.name ?? '')}</span><input className="in pin mt-2 text-xl tracking-widest" type="text" inputMode="numeric" name="taker-pin" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={12} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '')); setError('') }} /></label><p className="mt-2 text-[15px] text-mute">{demo ? t.demoPin : t.acceptHelp(tablet?.name ?? '')}</p></section>}</>}
         {camera >= 0 && <CameraView title={camera === 0 ? t.front : camera === 1 ? t.back : camera === 2 ? taker?.name ?? t.person : t.extra} who={`${tablet!.name}, ${me!.name} (${me!.code})${camera === 2 ? ` to ${taker?.name ?? ''}` : ''}`} place={place} onPhoto={(p, s) => { put(camera, p, s); setCamera(-1) }} onClose={() => setCamera(-1)} />}
         {error && <p role="alert" className="mt-5 flex gap-2 rounded-lg bg-[#fbeee9] p-3 font-medium text-bad"><TriangleAlert size={22} className="shrink-0" />{error}</p>}
         <div className="mt-6 flex items-center justify-between gap-3">{step > 0 ? <button className="plain" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft size={20} />{t.prev}</button> : <span />}{step < 3 ? <button className="go" onClick={next}>{t.next}<ArrowRight size={20} /></button> : <button className="go" disabled={busy} onClick={send}>{busy ? t.sending : t.send}</button>}</div></>}
