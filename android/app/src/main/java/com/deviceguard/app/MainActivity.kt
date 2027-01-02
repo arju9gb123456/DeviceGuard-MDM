@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,9 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -144,6 +147,7 @@ private fun Home(store: Store, tick: Int, refresh: () -> Unit) {
     val pending by produceState(0, tick) { value = withContext(Dispatchers.IO) { Queue.get(ctx).pendingCount() } }
 
     Permissions(tick, refresh)
+    Handover()
     Section("Status") {
         Line("Assigned to", store.assignedTo ?: "Nobody yet")
         Line("Last sync", ago(store.lastSync))
@@ -172,6 +176,17 @@ private fun Home(store: Store, tick: Int, refresh: () -> Unit) {
             }
         }
         store.policyErrors.forEach { Text(it, color = Bad, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/** Opens https://device-guard-mdm.vercel.app/handover on the phone that scans it. Part of the app, so it shows without internet. */
+@Composable
+private fun Handover() {
+    Section("Tablet handover") {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Image(painterResource(R.drawable.handover_qr), "QR code of the handover page", Modifier.size(240.dp))
+            Text("Scan this QR code with your phone to hand over this tablet.", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        }
     }
 }
 
